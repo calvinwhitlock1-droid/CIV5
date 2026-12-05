@@ -3,6 +3,7 @@
 // Turn loop: ending the active player's turn.
 // Spec: Docs/specs/end-turn.md
 
+#include "CivSim/Export.h"
 #include "CivSim/Tables.h"
 #include "CivSim/Units.h"
 
@@ -17,6 +18,6 @@ namespace CivSim {
 // Units of the player whose turn ended keep their current movement until their own turn starts.
 // Fails and changes nothing when there are no players, the active index is invalid,
 // or a unit of the newly active player has an unknown type.
-bool EndTurn(const RuleTables& Rules, GameState& State, std::string& OutError);
+CIVSIM_API bool EndTurn(const RuleTables& Rules, GameState& State, std::string& OutError);
 
 } // namespace CivSim

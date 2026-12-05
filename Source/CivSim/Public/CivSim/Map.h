@@ -3,6 +3,7 @@
 // Rectangular hex map of tiles addressed by axial coordinates.
 // Spec: Docs/specs/tile-and-map.md
 
+#include "CivSim/Export.h"
 #include "CivSim/Hex.h"
 
 #include <cstdint>
@@ -11,12 +12,12 @@
 
 namespace CivSim {
 
-struct Tile
+struct CIVSIM_API Tile
 {
     std::string Terrain; // key into RuleTables::Terrain
 };
 
-class HexMap
+class CIVSIM_API HexMap
 {
 public:
     HexMap() = default;

@@ -4,24 +4,25 @@
 // from these tables; no balance numbers are hard-coded in the rule code.
 // Spec: Docs/specs/terrain-move-cost.md and Docs/specs/unit-movement.md
 
+#include "CivSim/Export.h"
 #include <cstdint>
 #include <map>
 #include <string>
 
 namespace CivSim {
 
-struct TerrainRule
+struct CIVSIM_API TerrainRule
 {
     int32_t MoveCost = 0;   // movement points to enter the tile; ignored when !bPassable
     bool bPassable = false; // false: no unit may enter
 };
 
-struct UnitTypeRule
+struct CIVSIM_API UnitTypeRule
 {
     int32_t MaxMovement = 0; // movement points restored at the start of the owner's turn
 };
 
-struct RuleTables
+struct CIVSIM_API RuleTables
 {
     std::map<std::string, TerrainRule> Terrain;
     std::map<std::string, UnitTypeRule> UnitTypes;
@@ -34,10 +35,10 @@ struct RuleTables
 //   terrain:    name,move_cost,passable
 //   unit types: name,max_movement
 // Blank lines and lines starting with '#' are ignored. Duplicate names are errors.
-bool ParseTerrainTable(const std::string& CsvText, RuleTables& InOutTables, std::string& OutError);
-bool ParseUnitTypeTable(const std::string& CsvText, RuleTables& InOutTables, std::string& OutError);
+CIVSIM_API bool ParseTerrainTable(const std::string& CsvText, RuleTables& InOutTables, std::string& OutError);
+CIVSIM_API bool ParseUnitTypeTable(const std::string& CsvText, RuleTables& InOutTables, std::string& OutError);
 
 // Loads terrain_costs.csv and unit_types.csv from DataDir into OutTables (replacing its contents).
-bool LoadRuleTables(const std::string& DataDir, RuleTables& OutTables, std::string& OutError);
+CIVSIM_API bool LoadRuleTables(const std::string& DataDir, RuleTables& OutTables, std::string& OutError);
 
 } // namespace CivSim

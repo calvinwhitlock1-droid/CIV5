@@ -3,6 +3,7 @@
 // Core game state: players, units, and the turn counter.
 // Spec: Docs/specs/unit-movement.md and Docs/specs/end-turn.md
 
+#include "CivSim/Export.h"
 #include "CivSim/Hex.h"
 #include "CivSim/Map.h"
 #include "CivSim/Tables.h"
@@ -18,13 +19,13 @@ using UnitId = int32_t;
 
 inline constexpr UnitId NoUnit = -1;
 
-struct Player
+struct CIVSIM_API Player
 {
     PlayerId Id = 0;
     std::string Name;
 };
 
-struct Unit
+struct CIVSIM_API Unit
 {
     UnitId Id = NoUnit;
     PlayerId Owner = 0;
@@ -33,7 +34,7 @@ struct Unit
     int32_t MovementRemaining = 0;  // movement points left this turn
 };
 
-struct GameState
+struct CIVSIM_API GameState
 {
     HexMap Map;
     std::vector<Player> Players;
@@ -47,9 +48,9 @@ struct GameState
 
 // Creates a unit with full movement for its type. Returns NoUnit (and changes nothing) when:
 // the type is unknown, the owner is not a player, the tile is outside the map, or the tile is occupied.
-UnitId SpawnUnit(const RuleTables& Rules, GameState& State, PlayerId Owner, const std::string& Type, HexCoord Position);
+CIVSIM_API UnitId SpawnUnit(const RuleTables& Rules, GameState& State, PlayerId Owner, const std::string& Type, HexCoord Position);
 
 // The unit standing on Coord, ignoring the unit IgnoreId. nullptr when the tile is empty.
-const Unit* UnitAt(const GameState& State, HexCoord Coord, UnitId IgnoreId = NoUnit);
+CIVSIM_API const Unit* UnitAt(const GameState& State, HexCoord Coord, UnitId IgnoreId = NoUnit);
 
 } // namespace CivSim

@@ -3,13 +3,14 @@
 // Hex grid coordinates in axial form. Engine-independent: no Unreal headers.
 // Spec: Docs/specs/hex-coordinates.md
 
+#include "CivSim/Export.h"
 #include <array>
 #include <cstddef>
 #include <cstdint>
 
 namespace CivSim {
 
-struct HexCoord
+struct CIVSIM_API HexCoord
 {
     int32_t Q = 0; // axial column
     int32_t R = 0; // axial row
@@ -20,9 +21,9 @@ struct HexCoord
 };
 
 // Number of hex steps between two coordinates.
-int32_t HexDistance(HexCoord A, HexCoord B);
+CIVSIM_API int32_t HexDistance(HexCoord A, HexCoord B);
 
 // The six neighbours of a coordinate, in the fixed order given in hex-coordinates.md.
-std::array<HexCoord, 6> HexNeighbors(HexCoord Center);
+CIVSIM_API std::array<HexCoord, 6> HexNeighbors(HexCoord Center);
 
 } // namespace CivSim
