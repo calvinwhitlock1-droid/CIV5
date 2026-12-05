@@ -1,0 +1,6 @@
+# Unit type table. Spec: Docs/Rules/unit-movement.md
+# max_movement: movement points restored at the start of the owner's turn
+name,max_movement
+Warrior,2
+Scout,3
+Settler,2

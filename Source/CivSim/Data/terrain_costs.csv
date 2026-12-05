@@ -1,0 +1,10 @@
+# Terrain movement table. Spec: Docs/Rules/terrain-move-cost.md
+# move_cost: movement points to enter the tile (ignored when passable is 0)
+# passable: 1 = units may enter, 0 = impassable
+name,move_cost,passable
+Grassland,1,1
+Plains,1,1
+Hills,2,1
+Forest,2,1
+Mountain,0,0
+Ocean,0,0

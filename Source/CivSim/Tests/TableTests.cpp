@@ -1,0 +1,94 @@
+#if defined(CIVSIM_HEADLESS_TESTS)
+#include "TestHarness.h"
+
+#include "CivSim/Tables.h"
+
+using namespace CivSim;
+
+// Spec: Docs/Rules/terrain-move-cost.md and Docs/Rules/unit-movement.md
+
+CIVSIM_TEST(Tables_ParseTerrain_ReadsValues)
+{
+    RuleTables Rules;
+    std::string Error;
+    CHECK(ParseTerrainTable("name,move_cost,passable\nHills,2,1\nMountain,0,0\n", Rules, Error));
+    const TerrainRule* Hills = Rules.FindTerrain("Hills");
+    const TerrainRule* Mountain = Rules.FindTerrain("Mountain");
+    CHECK(Hills != nullptr);
+    CHECK(Mountain != nullptr);
+    CHECK_EQ(Hills->MoveCost, 2);
+    CHECK(Hills->bPassable);
+    CHECK(!Mountain->bPassable);
+}
+
+CIVSIM_TEST(Tables_ParseTerrain_SkipsCommentsAndBlankLines)
+{
+    RuleTables Rules;
+    std::string Error;
+    CHECK(ParseTerrainTable("# comment\n\nname,move_cost,passable\n# another\nPlains,1,1\n", Rules, Error));
+    CHECK(Rules.FindTerrain("Plains") != nullptr);
+}
+
+CIVSIM_TEST(Tables_ParseTerrain_RejectsWrongHeader)
+{
+    RuleTables Rules;
+    std::string Error;
+    CHECK(!ParseTerrainTable("name,cost,passable\nPlains,1,1\n", Rules, Error));
+    CHECK(!Error.empty());
+}
+
+CIVSIM_TEST(Tables_ParseTerrain_RejectsDuplicateName)
+{
+    RuleTables Rules;
+    std::string Error;
+    CHECK(!ParseTerrainTable("name,move_cost,passable\nPlains,1,1\nPlains,2,1\n", Rules, Error));
+}
+
+CIVSIM_TEST(Tables_ParseTerrain_RejectsBadNumbers)
+{
+    RuleTables Rules;
+    std::string Error;
+    CHECK(!ParseTerrainTable("name,move_cost,passable\nPlains,one,1\n", Rules, Error));
+    CHECK(!ParseTerrainTable("name,move_cost,passable\nPlains,-1,1\n", Rules, Error));
+    CHECK(!ParseTerrainTable("name,move_cost,passable\nPlains,1,2\n", Rules, Error));
+    CHECK(!ParseTerrainTable("name,move_cost,passable\nPlains,1\n", Rules, Error));
+}
+
+CIVSIM_TEST(Tables_ParseUnitTypes_ReadsMaxMovement)
+{
+    RuleTables Rules;
+    std::string Error;
+    CHECK(ParseUnitTypeTable("name,max_movement\nScout,3\n", Rules, Error));
+    const UnitTypeRule* Scout = Rules.FindUnitType("Scout");
+    CHECK(Scout != nullptr);
+    CHECK_EQ(Scout->MaxMovement, 3);
+    CHECK(Rules.FindUnitType("Tank") == nullptr);
+}
+
+CIVSIM_TEST(Tables_LoadShippedData_ParsesAndContainsExpectedRows)
+{
+    RuleTables Rules;
+    std::string Error;
+    CHECK(LoadRuleTables(CivSimTest::DataDir(), Rules, Error));
+
+    const TerrainRule* Grass = Rules.FindTerrain("Grassland");
+    CHECK(Grass != nullptr);
+    CHECK_EQ(Grass->MoveCost, 1);
+    const TerrainRule* Mountain = Rules.FindTerrain("Mountain");
+    CHECK(Mountain != nullptr);
+    CHECK(!Mountain->bPassable);
+
+    const UnitTypeRule* Warrior = Rules.FindUnitType("Warrior");
+    CHECK(Warrior != nullptr);
+    CHECK_EQ(Warrior->MaxMovement, 2);
+}
+
+CIVSIM_TEST(Tables_LoadMissingDirectory_Fails)
+{
+    RuleTables Rules;
+    std::string Error;
+    CHECK(!LoadRuleTables("does/not/exist", Rules, Error));
+    CHECK(!Error.empty());
+}
+
+#endif // CIVSIM_HEADLESS_TESTS
