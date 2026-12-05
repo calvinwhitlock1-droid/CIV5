@@ -5,7 +5,7 @@
 
 using namespace CivSim;
 
-// Spec: Docs/Rules/hex-coordinates.md
+// Spec: Docs/specs/hex-coordinates.md
 
 CIVSIM_TEST(Hex_Distance_IsZeroToSelf)
 {

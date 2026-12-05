@@ -1,7 +1,7 @@
 #pragma once
 
 // Core game state: players, units, and the turn counter.
-// Spec: Docs/Rules/unit-movement.md and Docs/Rules/end-turn.md
+// Spec: Docs/specs/unit-movement.md and Docs/specs/end-turn.md
 
 #include "CivSim/Hex.h"
 #include "CivSim/Map.h"

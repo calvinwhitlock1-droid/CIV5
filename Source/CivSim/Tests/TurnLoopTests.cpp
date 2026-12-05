@@ -9,7 +9,7 @@ using namespace CivSim;
 using CivSimTest::MakeTestRules;
 using CivSimTest::MakeTwoPlayerGame;
 
-// Spec: Docs/Rules/end-turn.md and Docs/Rules/unit-movement.md
+// Spec: Docs/specs/end-turn.md and Docs/specs/unit-movement.md
 
 namespace {
 

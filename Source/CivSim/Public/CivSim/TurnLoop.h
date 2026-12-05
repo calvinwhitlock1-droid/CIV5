@@ -1,7 +1,7 @@
 #pragma once
 
 // Turn loop: ending the active player's turn.
-// Spec: Docs/Rules/end-turn.md
+// Spec: Docs/specs/end-turn.md
 
 #include "CivSim/Tables.h"
 #include "CivSim/Units.h"

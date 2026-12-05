@@ -8,7 +8,7 @@ using namespace CivSim;
 using CivSimTest::MakeTestRules;
 using CivSimTest::MakeTwoPlayerGame;
 
-// Spec: Docs/Rules/terrain-move-cost.md, Docs/Rules/reachable-tiles.md, Docs/Rules/tile-and-map.md
+// Spec: Docs/specs/terrain-move-cost.md, Docs/specs/reachable-tiles.md, Docs/specs/tile-and-map.md
 
 namespace {
 

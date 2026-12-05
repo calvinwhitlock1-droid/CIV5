@@ -47,3 +47,7 @@ Order matters: `HexNeighbors` returns these in this order.
 - `Hex_Distance_MatchesKnownPairs`
 - `Hex_Neighbors_AreSixDistinctTilesAtDistanceOne`
 - `Hex_Neighbors_UseDocumentedOrder`
+
+## Open questions
+
+- Evidence source: none yet. The values here are placeholders chosen for the slice, not observed or user-owned data. Replace them with evidence before treating the rule as final.

@@ -28,3 +28,7 @@ Map size is supplied when the map is created (not a rule constant). The slice us
 
 - `Map_Contains_CoversOnlyTheRectangle`
 - `Map_SetTerrain_ChangesOnlyInBoundsTiles`
+
+## Open questions
+
+- Evidence source: none yet. The values here are placeholders chosen for the slice, not observed or user-owned data. Replace them with evidence before treating the rule as final.

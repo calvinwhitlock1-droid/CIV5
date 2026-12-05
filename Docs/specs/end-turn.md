@@ -36,3 +36,7 @@ Starting state: Alice's Warrior MP 0, Bob's Scout MP 0, `Turn` 1, active Alice.
 - `EndTurn_MoveThenFullRoundRestoresMovement`
 - `EndTurn_NoPlayersFailsWithoutChangingState`
 - `EndTurn_UnknownUnitTypeOnNextPlayerFailsWithoutChangingState`
+
+## Open questions
+
+- Evidence source: none yet. The values here are placeholders chosen for the slice, not observed or user-owned data. Replace them with evidence before treating the rule as final.

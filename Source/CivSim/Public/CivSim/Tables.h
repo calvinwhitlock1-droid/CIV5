@@ -2,7 +2,7 @@
 
 // Rule data loaded from CSV tables in Source/CivSim/Data/. The rules read values
 // from these tables; no balance numbers are hard-coded in the rule code.
-// Spec: Docs/Rules/terrain-move-cost.md and Docs/Rules/unit-movement.md
+// Spec: Docs/specs/terrain-move-cost.md and Docs/specs/unit-movement.md
 
 #include <cstdint>
 #include <map>

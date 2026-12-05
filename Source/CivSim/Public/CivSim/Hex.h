@@ -1,7 +1,7 @@
 #pragma once
 
 // Hex grid coordinates in axial form. Engine-independent: no Unreal headers.
-// Spec: Docs/Rules/hex-coordinates.md
+// Spec: Docs/specs/hex-coordinates.md
 
 #include <array>
 #include <cstddef>

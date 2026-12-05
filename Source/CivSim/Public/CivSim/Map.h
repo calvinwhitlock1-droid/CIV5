@@ -1,7 +1,7 @@
 #pragma once
 
 // Rectangular hex map of tiles addressed by axial coordinates.
-// Spec: Docs/Rules/tile-and-map.md
+// Spec: Docs/specs/tile-and-map.md
 
 #include "CivSim/Hex.h"
 

@@ -56,3 +56,7 @@ Scout at `(0, 0)` with `Hills` at `(1,0)` (budget 3), moving to `(2, -1)`: cheap
 - `Movement_TryMoveUnit_UnreachableLeavesStateUnchanged`
 - `Movement_TryMoveUnit_RejectsSelfEnemyTileAndUnknownUnit`
 - `Tables_ParseUnitTypes_ReadsMaxMovement`
+
+## Open questions
+
+- Evidence source: none yet. The values here are placeholders chosen for the slice, not observed or user-owned data. Replace them with evidence before treating the rule as final.

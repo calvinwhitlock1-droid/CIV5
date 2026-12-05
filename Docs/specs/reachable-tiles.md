@@ -56,3 +56,7 @@ Note: the map is `0 <= Q < W`, `0 <= R < H`, so an origin near `(0, 0)` has off-
 - `Movement_ReachableTiles_IncludesStartAndExcludesOccupiedTiles`
 - `Movement_ReachableTiles_ZeroMovementOnlyStartTile`
 - `Movement_ReachableTiles_UnknownUnitIsEmpty`
+
+## Open questions
+
+- Evidence source: none yet. The values here are placeholders chosen for the slice, not observed or user-owned data. Replace them with evidence before treating the rule as final.

@@ -1,7 +1,7 @@
 #pragma once
 
 // Movement cost and reachable-tile queries on the hex grid.
-// Spec: Docs/Rules/terrain-move-cost.md and Docs/Rules/reachable-tiles.md
+// Spec: Docs/specs/terrain-move-cost.md and Docs/specs/reachable-tiles.md
 
 #include "CivSim/Hex.h"
 #include "CivSim/Tables.h"

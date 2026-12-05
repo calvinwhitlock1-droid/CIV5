@@ -1,0 +1,10 @@
+# Normalize text to LF in the repository; binary assets are left alone.
+* text=auto eol=lf
+*.uasset binary
+*.umap binary
+*.ubulk binary
+*.png binary
+*.jpg binary
+*.wav binary
+*.mp3 binary
+*.ttf binary

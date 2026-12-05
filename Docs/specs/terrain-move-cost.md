@@ -54,3 +54,7 @@ The cost, in movement points (MP), for a unit to enter a tile. Depends only on t
 - `Tables_ParseTerrain_RejectsDuplicateName`
 - `Tables_ParseTerrain_RejectsBadNumbers`
 - `Tables_LoadShippedData_ParsesAndContainsExpectedRows`
+
+## Open questions
+
+- Evidence source: none yet. The values here are placeholders chosen for the slice, not observed or user-owned data. Replace them with evidence before treating the rule as final.

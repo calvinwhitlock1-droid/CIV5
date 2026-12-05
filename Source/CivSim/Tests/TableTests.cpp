@@ -5,7 +5,7 @@
 
 using namespace CivSim;
 
-// Spec: Docs/Rules/terrain-move-cost.md and Docs/Rules/unit-movement.md
+// Spec: Docs/specs/terrain-move-cost.md and Docs/specs/unit-movement.md
 
 CIVSIM_TEST(Tables_ParseTerrain_ReadsValues)
 {
