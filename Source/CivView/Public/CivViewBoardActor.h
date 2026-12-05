@@ -4,12 +4,14 @@
 
 #include "CivViewBoardActor.generated.h"
 
+class UInstancedStaticMeshComponent;
 class UMaterialInterface;
 class UStaticMesh;
-class UStaticMeshComponent;
 
-// Draws the CivSim hex board and its units in the level. Place it in a level and
-// it rebuilds whenever its properties change (including in the editor viewport).
+// Draws the CivSim hex board and its units in the level. Tiles of one terrain and
+// units of one owner share an instanced mesh, so the board costs a handful of draw
+// calls however large it is. Rebuilds whenever a property changes, including in the
+// editor viewport.
 UCLASS(Blueprintable)
 class CIVVIEW_API ACivViewBoardActor : public AActor
 {
@@ -24,6 +26,13 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Board", meta = (ClampMin = "20.0"))
 	float HexSize = 100.0f;
 
+	// Map size in hexes. Large values are a stress test for rebuild and draw cost.
+	UPROPERTY(EditAnywhere, Category = "Board", meta = (ClampMin = "1", ClampMax = "500"))
+	int32 MapWidth = 8;
+
+	UPROPERTY(EditAnywhere, Category = "Board", meta = (ClampMin = "1", ClampMax = "500"))
+	int32 MapHeight = 6;
+
 	// Folder with terrain_costs.csv and unit_types.csv, relative to the project folder.
 	UPROPERTY(EditAnywhere, Category = "Board")
 	FString DataFolder = TEXT("Source/CivSim/Data");
@@ -31,8 +40,7 @@ public:
 private:
 	void RebuildBoard();
 	void ClearBoard();
-	UStaticMeshComponent* AddPiece(UStaticMesh* Mesh, UMaterialInterface* Material, FLinearColor Color, FVector Location, FVector Scale);
 
 	UPROPERTY(Transient)
-	TArray<TObjectPtr<UStaticMeshComponent>> PieceComponents;
+	TArray<TObjectPtr<UInstancedStaticMeshComponent>> BatchComponents;
 };

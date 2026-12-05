@@ -4,13 +4,13 @@
 #include "CivSim/Tables.h"
 #include "CivSim/Units.h"
 
+#include "Components/InstancedStaticMeshComponent.h"
 #include "Components/SceneComponent.h"
-#include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
+#include "HAL/PlatformTime.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 #include "Misc/Paths.h"
-#include "UObject/ConstructorHelpers.h"
 
 #include <cmath>
 #include <string>
@@ -37,24 +37,45 @@ namespace
 		return Owner == 1 ? FLinearColor(0.10f, 0.30f, 1.00f) : FLinearColor(1.00f, 0.20f, 0.20f);
 	}
 
-	// Demo scene: a small fixed map with two players. Replace with real setup later.
-	CivSim::GameState MakeDemoScene(const CivSim::RuleTables& Rules)
+	// Transforms for one instanced mesh, all drawn with one colour.
+	struct FPieceBatch
 	{
+		FLinearColor Color = FLinearColor::White;
+		TArray<FTransform> Transforms;
+	};
+
+	// Demo scene, sized by the caller. Terrain comes from a fixed pattern and units
+	// from a fixed grid, so the same size always gives the same board. Replace with real setup later.
+	CivSim::GameState MakeScene(const CivSim::RuleTables& Rules, int32 Width, int32 Height)
+	{
+		static const char* const Pattern[] = {
+			"Grassland", "Grassland", "Grassland", "Grassland", "Grassland",
+			"Plains", "Hills", "Forest", "Forest", "Mountain", "Ocean"};
+		constexpr int32 PatternSize = sizeof(Pattern) / sizeof(Pattern[0]);
+
 		CivSim::GameState State;
-		State.Map = CivSim::HexMap(8, 6, "Grassland");
+		State.Map = CivSim::HexMap(Width, Height, "Grassland");
 		State.Players = {CivSim::Player{1, "Alice"}, CivSim::Player{2, "Bob"}};
 
-		State.Map.SetTerrain({2, 1}, "Forest");
-		State.Map.SetTerrain({4, 2}, "Hills");
-		State.Map.SetTerrain({5, 2}, "Hills");
-		State.Map.SetTerrain({6, 1}, "Mountain");
-		State.Map.SetTerrain({1, 4}, "Plains");
-		State.Map.SetTerrain({0, 5}, "Ocean");
+		for (int32 R = 0; R < Height; ++R)
+		{
+			for (int32 Q = 0; Q < Width; ++Q)
+			{
+				const int32 Pick = (Q * 7 + R * 13 + (Q * R) % 5) % PatternSize;
+				State.Map.SetTerrain({Q, R}, Pattern[Pick]);
+			}
+		}
 
-		CivSim::SpawnUnit(Rules, State, 1, "Warrior", {1, 1});
-		CivSim::SpawnUnit(Rules, State, 1, "Settler", {2, 3});
-		CivSim::SpawnUnit(Rules, State, 2, "Scout", {6, 4});
-		CivSim::SpawnUnit(Rules, State, 2, "Warrior", {5, 4});
+		// One warrior or scout every 4 columns and 3 rows, alternating owners.
+		for (int32 R = 1; R < Height; R += 3)
+		{
+			for (int32 Q = 1; Q < Width; Q += 4)
+			{
+				const CivSim::PlayerId Owner = ((Q / 4 + R / 3) % 2) == 0 ? 1 : 2;
+				const char* Type = ((Q + R) % 2) == 0 ? "Warrior" : "Scout";
+				CivSim::SpawnUnit(Rules, State, Owner, Type, {Q, R});
+			}
+		}
 		return State;
 	}
 }
@@ -73,6 +94,7 @@ void ACivViewBoardActor::OnConstruction(const FTransform& Transform)
 
 void ACivViewBoardActor::RebuildBoard()
 {
+	const double StartSeconds = FPlatformTime::Seconds();
 	ClearBoard();
 
 	const FString Folder = FPaths::Combine(FPaths::ProjectDir(), DataFolder);
@@ -92,7 +114,7 @@ void ACivViewBoardActor::RebuildBoard()
 		return;
 	}
 
-	const CivSim::GameState State = MakeDemoScene(Rules);
+	const CivSim::GameState State = MakeScene(Rules, MapWidth, MapHeight);
 	const float Size = HexSize;
 	const float Sqrt3 = std::sqrt(3.0f);
 
@@ -103,7 +125,11 @@ void ACivViewBoardActor::RebuildBoard()
 	};
 
 	// Basic cylinder is 100 units across and 100 units tall, centred on its origin.
-	const float TileScale = Size * 0.9f / 100.0f;
+	const FVector TileScale(Size * 0.9f / 100.0f, Size * 0.9f / 100.0f, 0.1f);
+	const FVector UnitScale(Size * 0.5f / 100.0f, Size * 0.5f / 100.0f, 0.6f);
+
+	TMap<FString, FPieceBatch> Batches;
+	int32 TileCount = 0;
 	for (int32 R = 0; R < State.Map.GetHeight(); ++R)
 	{
 		for (int32 Q = 0; Q < State.Map.GetWidth(); ++Q)
@@ -112,50 +138,55 @@ void ACivViewBoardActor::RebuildBoard()
 			const CivSim::Tile* Tile = State.Map.TileAt(Coord);
 			FVector Location = ToWorld(Coord);
 			Location.Z = 5.0f; // half of the 10-unit-thick tile
-			AddPiece(Cylinder, BaseMaterial, TerrainColor(Tile->Terrain), Location, FVector(TileScale, TileScale, 0.1f));
+
+			FPieceBatch& Batch = Batches.FindOrAdd(FString(TEXT("Terrain:")) + UTF8_TO_TCHAR(Tile->Terrain.c_str()));
+			Batch.Color = TerrainColor(Tile->Terrain);
+			Batch.Transforms.Add(FTransform(FQuat::Identity, Location, TileScale));
+			++TileCount;
 		}
 	}
 
-	const float UnitScale = Size * 0.5f / 100.0f;
 	for (const CivSim::Unit& Unit : State.Units)
 	{
 		FVector Location = ToWorld(Unit.Position);
-		Location.Z = 30.0f + 10.0f; // on top of the tile, half of the 60-unit-tall piece
-		AddPiece(Cylinder, BaseMaterial, OwnerColor(Unit.Owner), Location, FVector(UnitScale, UnitScale, 0.6f));
+		Location.Z = 40.0f; // on top of the tile: 10 + half of the 60-unit-tall piece
+
+		FPieceBatch& Batch = Batches.FindOrAdd(FString::Printf(TEXT("Owner:%d"), Unit.Owner));
+		Batch.Color = OwnerColor(Unit.Owner);
+		Batch.Transforms.Add(FTransform(FQuat::Identity, Location, UnitScale));
 	}
 
-	UE_LOG(LogCivView, Log, TEXT("Board: %d x %d tiles, %d units, turn %d"),
-		State.Map.GetWidth(), State.Map.GetHeight(), static_cast<int32>(State.Units.size()), State.Turn);
+	for (const TPair<FString, FPieceBatch>& Pair : Batches)
+	{
+		UInstancedStaticMeshComponent* Component = NewObject<UInstancedStaticMeshComponent>(this);
+		Component->SetStaticMesh(Cylinder);
+
+		UMaterialInstanceDynamic* Dynamic = UMaterialInstanceDynamic::Create(BaseMaterial, this);
+		Dynamic->SetVectorParameterValue(TEXT("Color"), Pair.Value.Color);
+		Component->SetMaterial(0, Dynamic);
+
+		Component->SetupAttachment(RootComponent);
+		Component->RegisterComponent();
+		AddInstanceComponent(Component);
+		Component->AddInstances(Pair.Value.Transforms, false);
+		BatchComponents.Add(Component);
+	}
+
+	const double ElapsedMs = (FPlatformTime::Seconds() - StartSeconds) * 1000.0;
+	UE_LOG(LogCivView, Log, TEXT("Board %dx%d: %d tiles, %d units, %d draw batches, rebuilt in %.1f ms"),
+		State.Map.GetWidth(), State.Map.GetHeight(), TileCount, static_cast<int32>(State.Units.size()),
+		BatchComponents.Num(), ElapsedMs);
 }
 
 void ACivViewBoardActor::ClearBoard()
 {
-	for (UStaticMeshComponent* Piece : PieceComponents)
+	for (UInstancedStaticMeshComponent* Component : BatchComponents)
 	{
-		if (Piece)
+		if (Component)
 		{
-			RemoveInstanceComponent(Piece);
-			Piece->DestroyComponent();
+			RemoveInstanceComponent(Component);
+			Component->DestroyComponent();
 		}
 	}
-	PieceComponents.Reset();
-}
-
-UStaticMeshComponent* ACivViewBoardActor::AddPiece(UStaticMesh* Mesh, UMaterialInterface* Material, FLinearColor Color, FVector Location, FVector Scale)
-{
-	UStaticMeshComponent* Piece = NewObject<UStaticMeshComponent>(this);
-	Piece->SetStaticMesh(Mesh);
-
-	UMaterialInstanceDynamic* Dynamic = UMaterialInstanceDynamic::Create(Material, this);
-	Dynamic->SetVectorParameterValue(TEXT("Color"), Color);
-	Piece->SetMaterial(0, Dynamic);
-
-	Piece->SetupAttachment(RootComponent);
-	Piece->SetRelativeLocation(Location);
-	Piece->SetRelativeScale3D(Scale);
-	Piece->RegisterComponent();
-	AddInstanceComponent(Piece);
-
-	PieceComponents.Add(Piece);
-	return Piece;
+	BatchComponents.Reset();
 }
