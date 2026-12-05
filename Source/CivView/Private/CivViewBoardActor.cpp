@@ -11,6 +11,7 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 #include "Misc/Paths.h"
+#include "UObject/ConstructorHelpers.h"
 
 #include <cmath>
 #include <string>
@@ -19,28 +20,47 @@ DEFINE_LOG_CATEGORY_STATIC(LogCivView, Log, All);
 
 namespace
 {
-	// Presentation only: colours per terrain name. Rules never read these.
-	FLinearColor TerrainColor(const std::string& Terrain)
+	// Terrain names in slot order. Slots 0-5 are terrain; slots 6-7 are owners 1 and 2.
+	constexpr int32 TerrainSlotCount = 6;
+	constexpr int32 SlotCount = TerrainSlotCount + 2;
+	const char* const TerrainNames[TerrainSlotCount] = {"Grassland", "Plains", "Hills", "Forest", "Mountain", "Ocean"};
+
+	// Presentation only: colours per slot. Rules never read these.
+	FLinearColor SlotColor(int32 Slot)
 	{
-		if (Terrain == "Grassland") return FLinearColor(0.25f, 0.60f, 0.20f);
-		if (Terrain == "Plains")    return FLinearColor(0.80f, 0.75f, 0.35f);
-		if (Terrain == "Hills")     return FLinearColor(0.45f, 0.35f, 0.20f);
-		if (Terrain == "Forest")    return FLinearColor(0.10f, 0.35f, 0.12f);
-		if (Terrain == "Mountain")  return FLinearColor(0.50f, 0.50f, 0.50f);
-		if (Terrain == "Ocean")     return FLinearColor(0.10f, 0.30f, 0.70f);
-		return FLinearColor(1.0f, 0.0f, 1.0f); // unknown terrain: magenta
+		switch (Slot)
+		{
+		case 0: return FLinearColor(0.25f, 0.60f, 0.20f); // Grassland
+		case 1: return FLinearColor(0.80f, 0.75f, 0.35f); // Plains
+		case 2: return FLinearColor(0.45f, 0.35f, 0.20f); // Hills
+		case 3: return FLinearColor(0.10f, 0.35f, 0.12f); // Forest
+		case 4: return FLinearColor(0.50f, 0.50f, 0.50f); // Mountain
+		case 5: return FLinearColor(0.10f, 0.30f, 0.70f); // Ocean
+		case 6: return FLinearColor(0.10f, 0.30f, 1.00f); // owner 1
+		default: return FLinearColor(1.00f, 0.20f, 0.20f); // owner 2
+		}
 	}
 
-	// Presentation only: colour per owner. Player ids are 1 and 2 in the demo scene.
-	FLinearColor OwnerColor(CivSim::PlayerId Owner)
+	int32 TerrainSlot(const std::string& Terrain)
 	{
-		return Owner == 1 ? FLinearColor(0.10f, 0.30f, 1.00f) : FLinearColor(1.00f, 0.20f, 0.20f);
+		for (int32 i = 0; i < TerrainSlotCount; ++i)
+		{
+			if (Terrain == TerrainNames[i])
+			{
+				return i;
+			}
+		}
+		return 0; // unknown terrain is drawn as Grassland; the rule tables should list every terrain
 	}
 
-	// Transforms for one instanced mesh, all drawn with one colour.
-	struct FPieceBatch
+	int32 OwnerSlot(CivSim::PlayerId Owner)
 	{
-		FLinearColor Color = FLinearColor::White;
+		return TerrainSlotCount + (Owner == 1 ? 0 : 1);
+	}
+
+	// Transforms for one instanced mesh.
+	struct FSlotBatch
+	{
 		TArray<FTransform> Transforms;
 	};
 
@@ -83,7 +103,22 @@ namespace
 ACivViewBoardActor::ACivViewBoardActor()
 {
 	PrimaryActorTick.bCanEverTick = false;
-	SetRootComponent(CreateDefaultSubobject<USceneComponent>(TEXT("Root")));
+
+	USceneComponent* Root = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
+	SetRootComponent(Root);
+
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> CylinderAsset(TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
+	static ConstructorHelpers::FObjectFinder<UMaterialInterface> MaterialAsset(TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
+	BaseMaterial = MaterialAsset.Object;
+
+	for (int32 Slot = 0; Slot < SlotCount; ++Slot)
+	{
+		UInstancedStaticMeshComponent* Component = CreateDefaultSubobject<UInstancedStaticMeshComponent>(*FString::Printf(TEXT("Batch%d"), Slot));
+		Component->SetupAttachment(Root);
+		Component->SetStaticMesh(CylinderAsset.Object);
+		Component->SetMaterial(0, BaseMaterial);
+		BatchComponents.Add(Component);
+	}
 }
 
 void ACivViewBoardActor::OnConstruction(const FTransform& Transform)
@@ -95,7 +130,13 @@ void ACivViewBoardActor::OnConstruction(const FTransform& Transform)
 void ACivViewBoardActor::RebuildBoard()
 {
 	const double StartSeconds = FPlatformTime::Seconds();
-	ClearBoard();
+	for (UInstancedStaticMeshComponent* Component : BatchComponents)
+	{
+		if (Component)
+		{
+			Component->ClearInstances();
+		}
+	}
 
 	const FString Folder = FPaths::Combine(FPaths::ProjectDir(), DataFolder);
 	CivSim::RuleTables Rules;
@@ -105,10 +146,7 @@ void ACivViewBoardActor::RebuildBoard()
 		UE_LOG(LogCivView, Error, TEXT("Cannot load rule tables from %s: %s"), *Folder, UTF8_TO_TCHAR(Error.c_str()));
 		return;
 	}
-
-	UStaticMesh* Cylinder = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
-	UMaterialInterface* BaseMaterial = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
-	if (!Cylinder || !BaseMaterial)
+	if (!BaseMaterial || BatchComponents.Num() != SlotCount || !BatchComponents[0]->GetStaticMesh())
 	{
 		UE_LOG(LogCivView, Error, TEXT("Engine basic shape assets are missing"));
 		return;
@@ -128,7 +166,8 @@ void ACivViewBoardActor::RebuildBoard()
 	const FVector TileScale(Size * 0.9f / 100.0f, Size * 0.9f / 100.0f, 0.1f);
 	const FVector UnitScale(Size * 0.5f / 100.0f, Size * 0.5f / 100.0f, 0.6f);
 
-	TMap<FString, FPieceBatch> Batches;
+	TArray<FSlotBatch> Batches;
+	Batches.SetNum(SlotCount);
 	int32 TileCount = 0;
 	for (int32 R = 0; R < State.Map.GetHeight(); ++R)
 	{
@@ -138,10 +177,7 @@ void ACivViewBoardActor::RebuildBoard()
 			const CivSim::Tile* Tile = State.Map.TileAt(Coord);
 			FVector Location = ToWorld(Coord);
 			Location.Z = 5.0f; // half of the 10-unit-thick tile
-
-			FPieceBatch& Batch = Batches.FindOrAdd(FString(TEXT("Terrain:")) + UTF8_TO_TCHAR(Tile->Terrain.c_str()));
-			Batch.Color = TerrainColor(Tile->Terrain);
-			Batch.Transforms.Add(FTransform(FQuat::Identity, Location, TileScale));
+			Batches[TerrainSlot(Tile->Terrain)].Transforms.Add(FTransform(FQuat::Identity, Location, TileScale));
 			++TileCount;
 		}
 	}
@@ -150,43 +186,26 @@ void ACivViewBoardActor::RebuildBoard()
 	{
 		FVector Location = ToWorld(Unit.Position);
 		Location.Z = 40.0f; // on top of the tile: 10 + half of the 60-unit-tall piece
-
-		FPieceBatch& Batch = Batches.FindOrAdd(FString::Printf(TEXT("Owner:%d"), Unit.Owner));
-		Batch.Color = OwnerColor(Unit.Owner);
-		Batch.Transforms.Add(FTransform(FQuat::Identity, Location, UnitScale));
+		Batches[OwnerSlot(Unit.Owner)].Transforms.Add(FTransform(FQuat::Identity, Location, UnitScale));
 	}
 
-	for (const TPair<FString, FPieceBatch>& Pair : Batches)
+	int32 UsedBatches = 0;
+	for (int32 Slot = 0; Slot < SlotCount; ++Slot)
 	{
-		UInstancedStaticMeshComponent* Component = NewObject<UInstancedStaticMeshComponent>(this);
-		Component->SetStaticMesh(Cylinder);
-
+		if (Batches[Slot].Transforms.Num() == 0)
+		{
+			continue;
+		}
+		UInstancedStaticMeshComponent* Component = BatchComponents[Slot];
 		UMaterialInstanceDynamic* Dynamic = UMaterialInstanceDynamic::Create(BaseMaterial, this);
-		Dynamic->SetVectorParameterValue(TEXT("Color"), Pair.Value.Color);
+		Dynamic->SetVectorParameterValue(TEXT("Color"), SlotColor(Slot));
 		Component->SetMaterial(0, Dynamic);
-
-		Component->SetupAttachment(RootComponent);
-		Component->RegisterComponent();
-		AddInstanceComponent(Component);
-		Component->AddInstances(Pair.Value.Transforms, false);
-		BatchComponents.Add(Component);
+		Component->AddInstances(Batches[Slot].Transforms, false);
+		++UsedBatches;
 	}
 
 	const double ElapsedMs = (FPlatformTime::Seconds() - StartSeconds) * 1000.0;
 	UE_LOG(LogCivView, Log, TEXT("Board %dx%d: %d tiles, %d units, %d draw batches, rebuilt in %.1f ms"),
 		State.Map.GetWidth(), State.Map.GetHeight(), TileCount, static_cast<int32>(State.Units.size()),
-		BatchComponents.Num(), ElapsedMs);
-}
-
-void ACivViewBoardActor::ClearBoard()
-{
-	for (UInstancedStaticMeshComponent* Component : BatchComponents)
-	{
-		if (Component)
-		{
-			RemoveInstanceComponent(Component);
-			Component->DestroyComponent();
-		}
-	}
-	BatchComponents.Reset();
+		UsedBatches, ElapsedMs);
 }

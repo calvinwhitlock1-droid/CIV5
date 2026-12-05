@@ -6,12 +6,12 @@
 
 class UInstancedStaticMeshComponent;
 class UMaterialInterface;
-class UStaticMesh;
 
 // Draws the CivSim hex board and its units in the level. Tiles of one terrain and
 // units of one owner share an instanced mesh, so the board costs a handful of draw
-// calls however large it is. Rebuilds whenever a property changes, including in the
-// editor viewport.
+// calls however large it is. Components are created once in the constructor;
+// OnConstruction only changes their instances, so placing and moving the actor in
+// the editor does not create objects.
 UCLASS(Blueprintable)
 class CIVVIEW_API ACivViewBoardActor : public AActor
 {
@@ -39,8 +39,11 @@ public:
 
 private:
 	void RebuildBoard();
-	void ClearBoard();
 
-	UPROPERTY(Transient)
+	// Fixed set: one per terrain (6) and one per owner (2). Created in the constructor.
+	UPROPERTY(VisibleAnywhere, Category = "Board")
 	TArray<TObjectPtr<UInstancedStaticMeshComponent>> BatchComponents;
+
+	UPROPERTY()
+	TObjectPtr<UMaterialInterface> BaseMaterial;
 };
