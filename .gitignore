@@ -1,0 +1,83 @@
+# ============================================================
+# Unreal Engine: generated build output and local state
+# Content/ and Config/ are NOT ignored: they are source of truth.
+# ============================================================
+Binaries/
+Intermediate/
+Saved/
+DerivedDataCache/
+Crashes/
+Logs/
+*.log
+
+# Compiled outputs
+*.obj
+*.pch
+*.pdb
+*.ilk
+*.exp
+*.lib
+*.exe
+*.dll
+*.so
+*.dylib
+*.a
+*.o
+*.gch
+*.ipch
+*.tlog
+*.dep
+*.ubulk.tmp
+*.uexp.tmp
+
+# Generated IDE / solution files (regenerate from CIV5.uproject)
+.vs/
+.idea/
+.vscode/
+*.sln
+*.suo
+*.opensdf
+*.sdf
+*.VC.db
+*.VC.opendb
+*.vcxproj
+*.vcxproj.filters
+*.vcxproj.user
+*.csproj
+*.csproj.user
+*.xcodeproj/
+*.xcworkspace/
+*.code-workspace
+compile_commands.json
+.ccls-cache/
+.cache/
+
+# Packaged and staged build outputs
+PackagedBuilds/
+StagedBuilds/
+Packages/
+Releases/
+
+# Editor and OS noise
+*.autosave
+~$*
+Thumbs.db
+Desktop.ini
+.DS_Store
+
+# ============================================================
+# Clean-room policy: original-game material never enters the repo.
+# Local reference inputs (original binaries, extracted assets,
+# decompiler output, dumps) live in these folders and are ignored.
+# See Docs/README.md.
+# ============================================================
+Reference/
+ReferenceDumps/
+
+# ============================================================
+# Third-party tooling that sits in this folder as its own git
+# repository. Not game code, so not committed here.
+# Delete these two lines if you decide to vendor them.
+# ============================================================
+claude-reverse-engineering-skill/
+unreal-engine-skills-for-claude-code-plugin/
