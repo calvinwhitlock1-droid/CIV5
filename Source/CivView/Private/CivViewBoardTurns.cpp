@@ -56,13 +56,15 @@ void ACivViewBoardActor::AdvanceTurn()
 {
 	GetWorld()->GetTimerManager().ClearTimer(AiTimer);
 	std::string Error;
-	if (!CivSim::EndTurn(Game->Rules, Game->State, Error))
+	std::vector<CivSim::CityTurnResult> Cities;
+	if (!CivSim::EndTurn(Game->Rules, Game->State, Error, &Cities))
 	{
 		Report(FString::Printf(TEXT("Cannot end the turn: %s"), UTF8_TO_TCHAR(Error.c_str())), true);
 		return;
 	}
 	Game->Selected = CivSim::NoUnit;
 	BeginTurn();
+	ReportCityTurns(Cities);
 	DrawGame();
 }
 
@@ -126,6 +128,10 @@ void ACivViewBoardActor::ShowTurnPanel()
 					[
 						SNew(STextBlock).Text(FText::FromString(TEXT("End Turn (Enter)")))
 					]
+				]
+				+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 8.0f, 0.0f, 0.0f)
+				[
+					SNew(STextBlock).Text(FText::FromString(TEXT("B: change what your city builds")))
 				]
 			]
 		];

@@ -58,7 +58,19 @@ CIVSIM_API bool BuyTile(const RuleTables& Rules, GameState& State, CityId Id, He
 // present or not buildable, and units the city is too small for.
 CIVSIM_API bool SetProduction(const RuleTables& Rules, GameState& State, CityId Id, const std::string& Item, std::string& OutError);
 
+// Production a city adds to its current item in one turn: city_flat_production when that is
+// positive, otherwise the city's production yield plus any food counted as production.
+CIVSIM_API int32_t CityProductionPerTurn(const RuleTables& Rules, const Yields& Output, int32_t FoodAsProduction = 0);
+
+// What a city's turn did about a unit it is building.
+struct CIVSIM_API CityTurnResult
+{
+    CityId City = NoCity;
+    UnitId Built = NoUnit;  // the unit completed this turn
+    bool bBlocked = false;  // a unit is finished but there is no tile for it
+};
+
 // One turn of gold, culture, food and production for the city. Called by EndTurn.
-CIVSIM_API void ProcessCityTurn(const RuleTables& Rules, GameState& State, CityId Id);
+CIVSIM_API CityTurnResult ProcessCityTurn(const RuleTables& Rules, GameState& State, CityId Id);
 
 } // namespace CivSim

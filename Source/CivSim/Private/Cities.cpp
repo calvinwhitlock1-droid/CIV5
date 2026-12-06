@@ -78,6 +78,21 @@ void Add(Yields& Total, const Yields& More)
     Total.Culture += More.Culture;
 }
 
+// The city tile if the new unit may stand there, otherwise the first adjacent land tile
+// where it may, in neighbour order. NoUnit when there is none.
+UnitId SpawnFromCity(const RuleTables& Rules, GameState& State, PlayerId Owner, const std::string& Type, HexCoord Center)
+{
+    UnitId Id = SpawnUnit(Rules, State, Owner, Type, Center);
+    for (const HexCoord Next : HexNeighbors(Center))
+    {
+        if (Id == NoUnit && !IsWater(Rules, State.Map, Next))
+        {
+            Id = SpawnUnit(Rules, State, Owner, Type, Next);
+        }
+    }
+    return Id;
+}
+
 } // namespace
 
 Yields TileYields(const RuleTables& Rules, const HexMap& Map, HexCoord Coord)
@@ -396,13 +411,21 @@ bool SetProduction(const RuleTables& Rules, GameState& State, CityId Id, const s
     return true;
 }
 
-void ProcessCityTurn(const RuleTables& Rules, GameState& State, CityId Id)
+int32_t CityProductionPerTurn(const RuleTables& Rules, const Yields& Output, int32_t FoodAsProduction)
 {
+    const int32_t Flat = Rules.Constants.CityFlatProduction;
+    return Flat > 0 ? Flat : Output.Production + FoodAsProduction;
+}
+
+CityTurnResult ProcessCityTurn(const RuleTables& Rules, GameState& State, CityId Id)
+{
+    CityTurnResult Result;
     City* C = State.FindCity(Id);
     if (!C)
     {
-        return;
+        return Result;
     }
+    Result.City = Id;
     const Yields Y = CityYields(Rules, State, Id);
 
     if (Player* P = State.FindPlayer(C->Owner))
@@ -426,10 +449,13 @@ void ProcessCityTurn(const RuleTables& Rules, GameState& State, CityId Id)
     const UnitTypeRule* Unit = Rules.FindUnitType(C->Producing);
     const bool bCanBuild = !C->Producing.empty() && (!Unit || C->Population >= Unit->MinCitySize);
 
+    // A unit finished on an earlier turn and still waiting for a tile.
+    const bool bHeld = bCanBuild && Unit && C->Production >= Unit->Cost;
+
     // Food.
     int32_t Surplus = Y.Food - Rules.Constants.FoodPerPopulation * C->Population;
     int32_t FoodAsProduction = 0;
-    if (bCanBuild && Unit && Unit->bFoodBuilds && Surplus > 0)
+    if (bCanBuild && !bHeld && Unit && Unit->bFoodBuilds && Rules.Constants.CityFlatProduction <= 0 && Surplus > 0)
     {
         FoodAsProduction = Surplus;
         Surplus = 0;
@@ -447,31 +473,37 @@ void ProcessCityTurn(const RuleTables& Rules, GameState& State, CityId Id)
     }
 
     // Production.
-    if (!bCanBuild)
-    {
-        return;
-    }
-    C->Production += Y.Production + FoodAsProduction;
     const BuildingRule* Building = Unit ? nullptr : Rules.FindBuilding(C->Producing);
-    const int32_t Cost = Unit ? Unit->Cost : (Building ? Building->Cost : 0);
-    if ((!Unit && !Building) || C->Production < Cost)
+    if (!bCanBuild || (!Unit && !Building))
     {
-        return;
+        return Result;
+    }
+    const int32_t Cost = Unit ? Unit->Cost : Building->Cost;
+    if (!bHeld) // a held unit gains nothing more
+    {
+        C->Production += CityProductionPerTurn(Rules, Y, FoodAsProduction);
+    }
+    if (C->Production < Cost)
+    {
+        return Result;
     }
     if (Unit)
     {
-        // Waits while the city tile already holds a unit of the same class.
-        if (SpawnUnit(Rules, State, C->Owner, C->Producing, C->Position) == NoUnit)
+        Result.Built = SpawnFromCity(Rules, State, C->Owner, C->Producing, C->Position);
+        if (Result.Built == NoUnit)
         {
-            return;
+            Result.bBlocked = true;
+            return Result;
         }
+        C->Production -= Cost; // the city goes on building the same unit
     }
     else
     {
         C->Buildings.push_back(C->Producing);
+        C->Production -= Cost;
+        C->Producing.clear();
     }
-    C->Production -= Cost;
-    C->Producing.clear();
+    return Result;
 }
 
 } // namespace CivSim

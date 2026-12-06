@@ -27,9 +27,11 @@ A city takes its turn when its owner's turn starts: gold, then culture ([borders
 10. Each citizen eats `food_per_population` (2). The rest goes into the food store.
 11. When the store reaches the threshold the city gains a citizen and the store empties. When it would go below 0 the city loses a citizen (never the last) and the store is 0.
 12. Threshold for population p: `growth_base + growth_multiplier x (p-1) + (p-1) ^ 1.5`, rounded down. The three numbers come from the settings files; how they combine is *assumed*.
-13. Production accumulates toward the chosen item. At its cost the item is made and the excess is kept. A unit appears on the city tile, and waits while that tile holds a unit of its class.
+13. Each turn a city adds production to its chosen item: the flat `city_flat_production` (2, a project placeholder), or, when that is 0, its production yield. At the item's cost the item is made and the excess is kept.
+    - A unit appears on the city tile, or else on the first free adjacent land tile (neighbour order). With no free tile the city holds the finished unit and adds nothing more until it can place it.
+    - After a unit the city goes on building the same unit. After a building it builds nothing.
 14. A building can be built once per city. Capital-only buildings cannot be built.
-15. A settler needs a city of size 2. While it is being built, surplus food counts as production and the city does not grow.
+15. A settler needs a city of size 2. With production from yields, surplus food counts as production while it is built and the city does not grow.
 16. Changing the item discards stored production (*assumed*: the manual says it is kept for a while and decays).
 
 ## Data
@@ -56,7 +58,10 @@ A city takes its turn when its owner's turn starts: gold, then culture ([borders
 - `Cities_StarveWithoutFood`
 - `Cities_BuildAMonument`
 - `Cities_SettlersUseSurplusFoodAndStopGrowth`
-- `Cities_FinishedUnitWaitsWhileTheCityTileIsFull`
+- `Cities_AddTheFlatAmountEachOwnTurnAndRepeatTheUnit`
+- `Cities_CarryExtraProductionOver`
+- `Cities_PlaceAUnitBesideAFullCityTile`
+- `Cities_HoldAFinishedUnitWhileBlocked`
 - `Cities_TwoCitiesNeverWorkTheSameTile`
 
 ## Open questions (check by play)

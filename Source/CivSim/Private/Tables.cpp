@@ -274,6 +274,7 @@ bool ParseConstantsTable(const std::string& CsvText, RuleTables& InOutTables, st
         {"attack_move_cost", &C.AttackMoveCost},
         {"combat_base_damage", &C.CombatBaseDamage},
         {"combat_min_damage", &C.CombatMinDamage},
+        {"city_flat_production", &C.CityFlatProduction},
     };
 
     std::map<std::string, int32_t> Values;

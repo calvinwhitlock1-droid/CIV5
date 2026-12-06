@@ -17,6 +17,12 @@ namespace CivView
 	void Report(const FString& Message, bool bRejected = false);
 }
 
+namespace CivView
+{
+	// "Warrior 12/40", "Warrior blocked" or "Idle" (CivViewBoardCities.cpp).
+	FString CityBuildText(const CivSim::RuleTables& Rules, const CivSim::City& City);
+}
+
 struct FCivViewGame
 {
 	CivSim::RuleTables Rules;

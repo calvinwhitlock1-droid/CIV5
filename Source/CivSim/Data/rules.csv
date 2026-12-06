@@ -33,3 +33,5 @@ influence_yield_bonus,1
 attack_move_cost,2
 combat_base_damage,30
 combat_min_damage,1
+# City production (Docs/specs/city.md): a flat amount a turn, or 0 to use tile yields
+city_flat_production,2

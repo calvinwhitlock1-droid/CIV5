@@ -12,6 +12,7 @@
 #include "Camera/CameraComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/SceneComponent.h"
+#include "Components/TextRenderComponent.h"
 #include "Engine/StaticMesh.h"
 #include "HAL/PlatformTime.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -199,6 +200,7 @@ ACivViewBoardActor::ACivViewBoardActor()
 	Start(1, TEXT("Scout"), 2, 8);
 	Start(2, TEXT("Warrior"), 10, 6);
 	Start(2, TEXT("Scout"), 12, 2);
+	BuildChoices = {TEXT("Warrior"), FString()};
 
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> CylinderAsset(TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> ConeAsset(TEXT("/Engine/BasicShapes/Cone.Cone"));
@@ -401,6 +403,7 @@ void ACivViewBoardActor::DrawGame()
 	}
 
 	TArray<FVector> LabelSpots;
+	TArray<FString> LabelTexts;
 	for (const CivSim::Unit& Unit : State.Units)
 	{
 		const CivSim::UnitTypeRule* Type = Rules.FindUnitType(Unit.Type);
@@ -412,10 +415,21 @@ void ACivViewBoardActor::DrawGame()
 		Location.Z = CivSim::CityAt(State, Unit.Position) ? 90.0f : 40.0f; // on the city block or the tile
 		Place(UnitSlot + OwnerOffset(Unit.Owner), Location, FVector(Width, Width, 0.6f));
 		LabelSpots.Add(Location + FVector(0.0f, 0.0f, 35.0f)); // just above the unit
+		LabelTexts.Add(FString::FromInt(Unit.Health));
 	}
 	if (HasActorBegunPlay())
 	{
-		DrawHealthLabels(LabelSpots);
+		DrawLabels(HealthLabels, LabelSpots, LabelTexts);
+
+		TArray<FVector> CitySpots;
+		TArray<FString> CityTexts;
+		for (const CivSim::City& City : State.Cities)
+		{
+			// Towards the bottom of the screen, clear of a unit standing on the city.
+			CitySpots.Add(ToWorld(City.Position) + FVector(0.0f, Size * 0.65f, 95.0f));
+			CityTexts.Add(CivView::CityBuildText(Rules, City));
+		}
+		DrawLabels(CityLabels, CitySpots, CityTexts);
 	}
 
 	if (const CivSim::Unit* Selected = State.FindUnit(Game->Selected))
@@ -448,5 +462,34 @@ void ACivViewBoardActor::DrawGame()
 		}
 		Dynamic->SetVectorParameterValue(TEXT("Color"), SlotColor(Slot));
 		Component->AddInstances(Batches[Slot].Transforms, false);
+	}
+}
+
+void ACivViewBoardActor::DrawLabels(TArray<TObjectPtr<UTextRenderComponent>>& Pool, const TArray<FVector>& Spots, const TArray<FString>& Texts)
+{
+	// Flat on the board, facing up, with the top of the text towards the top of the screen.
+	const FRotator Facing = FRotationMatrix::MakeFromXZ(FVector::UpVector, FVector(0.0f, -1.0f, 0.0f)).Rotator();
+
+	while (Pool.Num() < Spots.Num())
+	{
+		UTextRenderComponent* Label = NewObject<UTextRenderComponent>(this, NAME_None, RF_Transient);
+		Label->SetupAttachment(GetRootComponent());
+		Label->SetHorizontalAlignment(EHTA_Center);
+		Label->SetVerticalAlignment(EVRTA_TextCenter);
+		Label->SetTextRenderColor(FColor::White);
+		Label->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Label->RegisterComponent();
+		Pool.Add(Label);
+	}
+	for (int32 i = 0; i < Pool.Num(); ++i)
+	{
+		UTextRenderComponent* Label = Pool[i];
+		Label->SetVisibility(i < Spots.Num());
+		if (i < Spots.Num())
+		{
+			Label->SetText(FText::FromString(Texts[i]));
+			Label->SetWorldSize(HexSize * 0.45f);
+			Label->SetRelativeLocationAndRotation(Spots[i], Facing);
+		}
 	}
 }

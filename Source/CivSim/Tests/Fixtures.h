@@ -47,6 +47,7 @@ inline CivSim::RuleTables MakeTestRules()
     Rules.Constants.AttackMoveCost = 2;
     Rules.Constants.CombatBaseDamage = 30;
     Rules.Constants.CombatMinDamage = 1;
+    Rules.Constants.CityFlatProduction = 0;
     return Rules;
 }
 

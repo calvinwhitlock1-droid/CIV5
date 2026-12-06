@@ -1,12 +1,10 @@
-// Attacking and health labels. Every combat decision is made by CivSim.
+// Attacking. Every combat decision is made by CivSim.
 
 #include "CivViewBoardActor.h"
 
 #include "CivViewGame.h"
 
 #include "CivSim/Combat.h"
-
-#include "Components/TextRenderComponent.h"
 
 using CivView::Report;
 
@@ -42,34 +40,4 @@ bool ACivViewBoardActor::AttackUnit(int32 UnitId, int32 Q, int32 R)
 		Result.Damage, Result.DefenderHealth, Result.bDefenderDestroyed ? TEXT(" - destroyed and removed") : TEXT("")));
 	DrawGame();
 	return true;
-}
-
-void ACivViewBoardActor::DrawHealthLabels(const TArray<FVector>& Spots)
-{
-	// Flat on the board, facing up, with the top of the text towards the top of the screen.
-	const FRotator Facing = FRotationMatrix::MakeFromXZ(FVector::UpVector, FVector(0.0f, -1.0f, 0.0f)).Rotator();
-
-	while (HealthLabels.Num() < Spots.Num())
-	{
-		UTextRenderComponent* Label = NewObject<UTextRenderComponent>(this, NAME_None, RF_Transient);
-		Label->SetupAttachment(GetRootComponent());
-		Label->SetHorizontalAlignment(EHTA_Center);
-		Label->SetVerticalAlignment(EVRTA_TextCenter);
-		Label->SetTextRenderColor(FColor::White);
-		Label->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-		Label->RegisterComponent();
-		HealthLabels.Add(Label);
-	}
-	for (int32 i = 0; i < HealthLabels.Num(); ++i)
-	{
-		UTextRenderComponent* Label = HealthLabels[i];
-		Label->SetVisibility(i < Spots.Num());
-		if (i < Spots.Num())
-		{
-			// Spots follow the order of the game's unit list.
-			Label->SetText(FText::AsNumber(Game->State.Units[i].Health));
-			Label->SetWorldSize(HexSize * 0.45f);
-			Label->SetRelativeLocationAndRotation(Spots[i], Facing);
-		}
-	}
 }

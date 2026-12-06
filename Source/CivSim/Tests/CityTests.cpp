@@ -51,6 +51,14 @@ int32_t Territory(const GameState& State, CityId Id)
     return Count;
 }
 
+// The shipped tables with production taken from tile yields instead of the flat amount.
+RuleTables YieldProductionRules()
+{
+    RuleTables Rules = LoadShippedRules();
+    Rules.Constants.CityFlatProduction = 0;
+    return Rules;
+}
+
 } // namespace
 
 CIVSIM_TEST(Yields_FollowTerrainFeatureAndRiver)
@@ -150,7 +158,7 @@ CIVSIM_TEST(Cities_StarveWithoutFood)
 
 CIVSIM_TEST(Cities_BuildAMonument)
 {
-    const RuleTables Rules = LoadShippedRules();
+    const RuleTables Rules = YieldProductionRules();
     GameState State = MakeTwoPlayerGame(16, 16);
     const CityId Id = Found(Rules, State, 1, {6, 6});
     std::string Error;
@@ -168,7 +176,7 @@ CIVSIM_TEST(Cities_BuildAMonument)
 
 CIVSIM_TEST(Cities_SettlersUseSurplusFoodAndStopGrowth)
 {
-    const RuleTables Rules = LoadShippedRules();
+    const RuleTables Rules = YieldProductionRules();
     GameState State = MakeTwoPlayerGame(16, 16);
     const CityId Id = Found(Rules, State, 1, {6, 6});
     State.FindCity(Id)->Population = 2;
@@ -184,20 +192,87 @@ CIVSIM_TEST(Cities_SettlersUseSurplusFoodAndStopGrowth)
     CHECK_EQ(State.FindCity(Id)->Population, 2);
 }
 
-CIVSIM_TEST(Cities_FinishedUnitWaitsWhileTheCityTileIsFull)
+CIVSIM_TEST(Cities_AddTheFlatAmountEachOwnTurnAndRepeatTheUnit)
 {
     const RuleTables Rules = LoadShippedRules();
     GameState State = MakeTwoPlayerGame(16, 16);
     const CityId Id = Found(Rules, State, 1, {6, 6});
-    const UnitId Guard = SpawnUnit(Rules, State, 1, "Warrior", {6, 6});
     std::string Error;
     CHECK(SetProduction(Rules, State, Id, "Warrior", Error));
 
-    Rounds(Rules, State, 12);
+    CHECK(EndTurn(Rules, State, Error)); // the other player's turn: nothing for this city
+    CHECK_EQ(State.FindCity(Id)->Production, 0);
+    CHECK(EndTurn(Rules, State, Error));
+    CHECK_EQ(State.FindCity(Id)->Production, 2);
+
+    Rounds(Rules, State, 18);
+    CHECK_EQ(State.Units.size(), size_t{0});
+    CHECK_EQ(State.FindCity(Id)->Production, 38);
+    Rounds(Rules, State, 1);
     CHECK_EQ(State.Units.size(), size_t{1});
-    State.FindUnit(Guard)->Position = {1, 1};
+    CHECK_EQ(State.Units[0].Owner, 1);
+    CHECK(State.Units[0].Position == (HexCoord{6, 6}));
+    CHECK_EQ(State.FindCity(Id)->Production, 0);
+    CHECK_EQ(State.FindCity(Id)->Producing, std::string("Warrior"));
+}
+
+CIVSIM_TEST(Cities_CarryExtraProductionOver)
+{
+    RuleTables Rules = LoadShippedRules();
+    Rules.Constants.CityFlatProduction = 15;
+    GameState State = MakeTwoPlayerGame(16, 16);
+    const CityId Id = Found(Rules, State, 1, {6, 6});
+    std::string Error;
+    CHECK(SetProduction(Rules, State, Id, "Warrior", Error));
+
+    Rounds(Rules, State, 3); // 45 of 40
+    CHECK_EQ(State.Units.size(), size_t{1});
+    CHECK_EQ(State.FindCity(Id)->Production, 5);
+}
+
+CIVSIM_TEST(Cities_PlaceAUnitBesideAFullCityTile)
+{
+    RuleTables Rules = LoadShippedRules();
+    Rules.Constants.CityFlatProduction = 40;
+    GameState State = MakeTwoPlayerGame(16, 16);
+    const CityId Id = Found(Rules, State, 1, {6, 6});
+    State.Map.SetTerrain({7, 6}, "Coast"); // the first neighbour is water
+    CHECK(SpawnUnit(Rules, State, 1, "Warrior", {6, 6}) != NoUnit);
+    std::string Error;
+    CHECK(SetProduction(Rules, State, Id, "Warrior", Error));
+
     Rounds(Rules, State, 1);
     CHECK_EQ(State.Units.size(), size_t{2});
+    CHECK(State.Units[1].Position == HexNeighbors({6, 6})[1]);
+}
+
+CIVSIM_TEST(Cities_HoldAFinishedUnitWhileBlocked)
+{
+    RuleTables Rules = LoadShippedRules();
+    Rules.Constants.CityFlatProduction = 25;
+    GameState State = MakeTwoPlayerGame(16, 16);
+    const CityId Id = Found(Rules, State, 1, {6, 6});
+    const UnitId Guard = SpawnUnit(Rules, State, 1, "Warrior", {6, 6});
+    for (const HexCoord Next : HexNeighbors({6, 6}))
+    {
+        CHECK(SpawnUnit(Rules, State, 1, "Warrior", Next) != NoUnit);
+    }
+    std::string Error;
+    CHECK(SetProduction(Rules, State, Id, "Warrior", Error));
+
+    Rounds(Rules, State, 6);
+    CHECK_EQ(State.Units.size(), size_t{7});
+    CHECK_EQ(State.FindCity(Id)->Production, 50); // finished on the second turn, then nothing more
+    const CityTurnResult Held = ProcessCityTurn(Rules, State, Id);
+    CHECK(Held.bBlocked);
+    CHECK_EQ(Held.Built, NoUnit);
+
+    State.FindUnit(Guard)->Position = {1, 1};
+    const CityTurnResult Freed = ProcessCityTurn(Rules, State, Id);
+    CHECK(!Freed.bBlocked);
+    CHECK(State.FindUnit(Freed.Built) != nullptr);
+    CHECK(State.FindUnit(Freed.Built)->Position == (HexCoord{6, 6}));
+    CHECK_EQ(State.FindCity(Id)->Production, 10);
 }
 
 CIVSIM_TEST(Cities_TwoCitiesNeverWorkTheSameTile)

@@ -3,6 +3,8 @@
 #include "Engine/TimerHandle.h"
 #include "GameFramework/Actor.h"
 
+#include <vector>
+
 #include "CivViewBoardActor.generated.h"
 
 class FReply;
@@ -12,6 +14,10 @@ class UInstancedStaticMeshComponent;
 class UMaterialInterface;
 class UTextRenderComponent;
 struct FCivViewGame;
+namespace CivSim
+{
+	struct CityTurnResult;
+}
 
 // A unit placed on the board when play starts.
 USTRUCT(BlueprintType)
@@ -76,13 +82,27 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Play")
 	void RunAiTurn();
 
-	// Logs the turn, the active player and every unit.
+	// Changes what a city of the player whose turn it is builds, to the next of BuildChoices.
+	// Stored production is discarded. Returns false, logs why and changes nothing otherwise.
+	UFUNCTION(BlueprintCallable, Category = "Play")
+	bool CycleCityBuild(int32 CityId);
+
+	// Testing aid: places a unit on the given tile, or the nearest tile the rules allow.
+	UFUNCTION(BlueprintCallable, Category = "Debug")
+	void DebugSpawnUnit(int32 Player, const FString& Type, int32 Q, int32 R);
+
+	// Logs the turn, the active player, every unit and every city.
 	UFUNCTION(BlueprintCallable, Category = "Play")
 	void LogState() const;
 
 	// Units created when play starts.
 	UPROPERTY(EditAnywhere, Category = "Play")
 	TArray<FCivViewStartUnit> StartUnits;
+
+	// What the B key switches a city between; an empty name builds nothing. Cities start on
+	// the first.
+	UPROPERTY(EditAnywhere, Category = "Play")
+	TArray<FString> BuildChoices;
 
 	// Player id controlled by the placeholder AI; 0 lets the human play both.
 	UPROPERTY(EditAnywhere, Category = "Play")
@@ -122,8 +142,13 @@ private:
 	void SpawnStartUnit(const FCivViewStartUnit& Start);
 	void SetUpControls();
 	void HandleClick();
-	// One health number above each unit, during play only (CivViewBoardCombat.cpp).
-	void DrawHealthLabels(const TArray<FVector>& Spots);
+	// Shows Texts at Spots using the pooled text components in Pool, hiding any left over.
+	void DrawLabels(TArray<TObjectPtr<UTextRenderComponent>>& Pool, const TArray<FVector>& Spots, const TArray<FString>& Texts);
+
+	// City production (CivViewBoardCities.cpp).
+	void StartCityBuilds();
+	void CycleActiveCityBuilds();
+	void ReportCityTurns(const std::vector<CivSim::CityTurnResult>& Results);
 
 	// Turn flow and the turn panel (CivViewBoardTurns.cpp).
 	bool IsAiTurn() const;
@@ -151,9 +176,12 @@ private:
 	UPROPERTY(VisibleAnywhere, Transient, Category = "Board")
 	TArray<TObjectPtr<UInstancedStaticMeshComponent>> BatchComponents;
 
-	// Created as units need them and reused.
+	// Text above units and cities, during play only. Created as needed and reused.
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<UTextRenderComponent>> HealthLabels;
+
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UTextRenderComponent>> CityLabels;
 
 	UPROPERTY()
 	TObjectPtr<UMaterialInterface> BaseMaterial;

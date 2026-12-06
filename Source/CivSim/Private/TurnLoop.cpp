@@ -4,7 +4,8 @@
 
 namespace CivSim {
 
-bool EndTurn(const RuleTables& Rules, GameState& State, std::string& OutError)
+bool EndTurn(const RuleTables& Rules, GameState& State, std::string& OutError,
+    std::vector<CityTurnResult>* OutCities)
 {
     if (State.Players.empty())
     {
@@ -57,7 +58,11 @@ bool EndTurn(const RuleTables& Rules, GameState& State, std::string& OutError)
     {
         if (C.Owner == NextOwner)
         {
-            ProcessCityTurn(Rules, State, C.Id);
+            const CityTurnResult Result = ProcessCityTurn(Rules, State, C.Id);
+            if (OutCities)
+            {
+                OutCities->push_back(Result);
+            }
         }
     }
     return true;

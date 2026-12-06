@@ -86,6 +86,7 @@ void ACivViewBoardActor::BeginPlay()
 	{
 		SpawnStartUnit(Start);
 	}
+	StartCityBuilds();
 	DrawGame();
 	SetUpControls();
 	ShowTurnPanel();
@@ -126,6 +127,20 @@ void ACivViewBoardActor::SpawnStartUnit(const FCivViewStartUnit& Start)
 	}
 }
 
+void ACivViewBoardActor::DebugSpawnUnit(int32 Player, const FString& Type, int32 Q, int32 R)
+{
+	if (!Game)
+	{
+		return;
+	}
+	FCivViewStartUnit Start;
+	Start.Player = Player;
+	Start.Type = Type;
+	Start.Tile = FIntPoint(Q, R);
+	SpawnStartUnit(Start);
+	DrawGame();
+}
+
 void ACivViewBoardActor::SetUpControls()
 {
 	APlayerController* Controller = GetWorld()->GetFirstPlayerController();
@@ -155,6 +170,7 @@ void ACivViewBoardActor::SetUpControls()
 	EnableInput(Controller);
 	InputComponent->BindKey(EKeys::LeftMouseButton, IE_Pressed, this, &ACivViewBoardActor::HandleClick);
 	InputComponent->BindKey(EKeys::Enter, IE_Pressed, this, &ACivViewBoardActor::EndTurn);
+	InputComponent->BindKey(EKeys::B, IE_Pressed, this, &ACivViewBoardActor::CycleActiveCityBuilds);
 }
 
 void ACivViewBoardActor::HandleClick()
@@ -271,6 +287,11 @@ void ACivViewBoardActor::LogState() const
 	for (const CivSim::Unit& Unit : Game->State.Units)
 	{
 		Line += FString::Printf(TEXT(" | %s owner %d"), *Describe(Unit), Unit.Owner);
+	}
+	for (const CivSim::City& City : Game->State.Cities)
+	{
+		Line += FString::Printf(TEXT(" | City %d at (%d, %d) owner %d: %s"), City.Id, City.Position.Q, City.Position.R,
+			City.Owner, *CivView::CityBuildText(Game->Rules, City));
 	}
 	UE_LOG(LogCivView, Log, TEXT("%s"), *Line);
 }
