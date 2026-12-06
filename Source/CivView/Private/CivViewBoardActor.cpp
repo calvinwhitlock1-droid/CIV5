@@ -1,11 +1,15 @@
 #include "CivViewBoardActor.h"
 
+#include "CivViewGame.h"
+
 #include "CivSim/Cities.h"
 #include "CivSim/Map.h"
+#include "CivSim/Movement.h"
 #include "CivSim/Tables.h"
 #include "CivSim/TurnLoop.h"
 #include "CivSim/Units.h"
 
+#include "Camera/CameraComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/SceneComponent.h"
 #include "Engine/StaticMesh.h"
@@ -18,7 +22,7 @@
 #include <cmath>
 #include <string>
 
-DEFINE_LOG_CATEGORY_STATIC(LogCivView, Log, All);
+DEFINE_LOG_CATEGORY(LogCivView);
 
 namespace
 {
@@ -29,7 +33,9 @@ namespace
 	constexpr int32 RoadSlot = 8;
 	constexpr int32 UnitSlot = 9;  // 9, 10: owners 1 and 2
 	constexpr int32 CitySlot = 11; // 11, 12: cities and borders of owners 1 and 2
-	constexpr int32 SlotCount = 13;
+	constexpr int32 SelectSlot = 13; // under the selected unit
+	constexpr int32 ReachSlot = 14;  // tiles it can move to
+	constexpr int32 SlotCount = 15;
 	const char* const TerrainNames[TerrainSlotCount] = {"Grassland", "Plains", "Hills", "Mountain", "Coast", "Ocean"};
 
 	// Presentation only: colours per slot. Rules never read these.
@@ -49,6 +55,8 @@ namespace
 		case 9: return FLinearColor(0.10f, 0.30f, 1.00f);  // owner 1 units
 		case 10: return FLinearColor(1.00f, 0.15f, 0.15f); // owner 2 units
 		case 11: return FLinearColor(0.35f, 0.15f, 0.90f); // owner 1 cities and borders
+		case SelectSlot: return FLinearColor(1.00f, 0.95f, 0.00f);
+		case ReachSlot: return FLinearColor(1.00f, 1.00f, 1.00f);
 		default: return FLinearColor(1.00f, 0.45f, 0.00f); // owner 2 cities and borders
 		}
 	}
@@ -77,9 +85,9 @@ namespace
 	};
 
 	// Demo game, sized by the caller: fixed terrain with a river, a road and a sea shore,
-	// two cities, some rounds of play, then a grid of units. The same size and turn count
+	// two cities, some rounds of play, then optionally a grid of units. The same arguments
 	// always give the same board. Replace with real game setup later.
-	CivSim::GameState MakeScene(const CivSim::RuleTables& Rules, int32 Width, int32 Height, int32 Rounds)
+	CivSim::GameState MakeScene(const CivSim::RuleTables& Rules, int32 Width, int32 Height, int32 Rounds, bool bUnits)
 	{
 		static const char* const Pattern[] = {
 			"Grassland", "Grassland", "Grassland", "Grassland", "Grassland",
@@ -148,7 +156,7 @@ namespace
 		}
 
 		// One warrior or scout every 4 columns and 3 rows, alternating owners.
-		for (int32 R = 1; R < Height; R += 3)
+		for (int32 R = 1; bUnits && R < Height; R += 3)
 		{
 			for (int32 Q = 1; Q < Width; Q += 4)
 			{
@@ -175,6 +183,23 @@ ACivViewBoardActor::ACivViewBoardActor()
 	USceneComponent* Root = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
 	SetRootComponent(Root);
 
+	PlayCamera = CreateDefaultSubobject<UCameraComponent>(TEXT("PlayCamera"));
+	PlayCamera->SetupAttachment(Root);
+	PlayCamera->bConstrainAspectRatio = false;
+
+	const auto Start = [this](int32 Player, const TCHAR* Type, int32 Q, int32 R)
+	{
+		FCivViewStartUnit Unit;
+		Unit.Player = Player;
+		Unit.Type = Type;
+		Unit.Tile = FIntPoint(Q, R);
+		StartUnits.Add(Unit);
+	};
+	Start(1, TEXT("Warrior"), 5, 5);
+	Start(1, TEXT("Scout"), 2, 8);
+	Start(2, TEXT("Warrior"), 10, 6);
+	Start(2, TEXT("Scout"), 12, 2);
+
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> CylinderAsset(TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> ConeAsset(TEXT("/Engine/BasicShapes/Cone.Cone"));
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> CubeAsset(TEXT("/Engine/BasicShapes/Cube.Cube"));
@@ -188,7 +213,7 @@ ACivViewBoardActor::ACivViewBoardActor()
 		UInstancedStaticMeshComponent* Component = CreateDefaultSubobject<UInstancedStaticMeshComponent>(*FString::Printf(TEXT("Draw%d"), Slot));
 		Component->SetupAttachment(Root);
 		UStaticMesh* Mesh = CubeAsset.Object;
-		if (Slot < TerrainSlotCount)
+		if (Slot < TerrainSlotCount || Slot == SelectSlot)
 		{
 			Mesh = HexAsset.Object;
 		}
@@ -196,7 +221,7 @@ ACivViewBoardActor::ACivViewBoardActor()
 		{
 			Mesh = ConeAsset.Object;
 		}
-		else if (Slot == UnitSlot || Slot == UnitSlot + 1)
+		else if (Slot == UnitSlot || Slot == UnitSlot + 1 || Slot == ReachSlot)
 		{
 			Mesh = CylinderAsset.Object;
 		}
@@ -209,12 +234,34 @@ ACivViewBoardActor::ACivViewBoardActor()
 void ACivViewBoardActor::OnConstruction(const FTransform& Transform)
 {
 	Super::OnConstruction(Transform);
-	RebuildBoard();
+	if (HasActorBegunPlay())
+	{
+		DrawGame(); // keep the game being played
+	}
+	else
+	{
+		RebuildBoard();
+	}
 }
 
 void ACivViewBoardActor::RebuildBoard()
 {
 	const double StartSeconds = FPlatformTime::Seconds();
+	if (!LoadGame(true))
+	{
+		return;
+	}
+	DrawGame();
+
+	const CivSim::GameState& State = Game->State;
+	UE_LOG(LogCivView, Log, TEXT("Board %dx%d: %d cities, %d units, turn %d, rebuilt in %.1f ms"),
+		State.Map.GetWidth(), State.Map.GetHeight(), static_cast<int32>(State.Cities.size()),
+		static_cast<int32>(State.Units.size()), State.Turn, (FPlatformTime::Seconds() - StartSeconds) * 1000.0);
+}
+
+bool ACivViewBoardActor::LoadGame(bool bDemoUnits)
+{
+	Game.Reset();
 	for (UInstancedStaticMeshComponent* Component : BatchComponents)
 	{
 		if (Component)
@@ -224,11 +271,52 @@ void ACivViewBoardActor::RebuildBoard()
 	}
 
 	const FString Folder = FPaths::Combine(FPaths::ProjectDir(), DataFolder);
-	CivSim::RuleTables Rules;
+	TSharedPtr<FCivViewGame> Loaded = MakeShared<FCivViewGame>();
 	std::string Error;
-	if (!CivSim::LoadRuleTables(TCHAR_TO_UTF8(*Folder), Rules, Error))
+	if (!CivSim::LoadRuleTables(TCHAR_TO_UTF8(*Folder), Loaded->Rules, Error))
 	{
 		UE_LOG(LogCivView, Error, TEXT("Cannot load rule tables from %s: %s"), *Folder, UTF8_TO_TCHAR(Error.c_str()));
+		return false;
+	}
+	Loaded->State = MakeScene(Loaded->Rules, MapWidth, MapHeight, SimulatedTurns, bDemoUnits);
+	Game = Loaded;
+	return true;
+}
+
+FVector ACivViewBoardActor::HexToLocal(int32 Q, int32 R) const
+{
+	// x = 1.5*q*size, y = sqrt(3)*(r + q/2)*size.
+	return FVector(1.5f * HexSize * Q, std::sqrt(3.0f) * HexSize * (R + Q / 2.0f), 0.0f);
+}
+
+FIntPoint ACivViewBoardActor::LocalToHex(const FVector& Location) const
+{
+	// Invert HexToLocal, then round in cube coordinates (q + r + s = 0): round all three
+	// and recompute the one that moved furthest.
+	const double Q = Location.X / (1.5 * HexSize);
+	const double R = Location.Y / (std::sqrt(3.0) * HexSize) - Q / 2.0;
+	const double S = -Q - R;
+	double RoundQ = FMath::RoundToDouble(Q);
+	double RoundR = FMath::RoundToDouble(R);
+	const double RoundS = FMath::RoundToDouble(S);
+	const double OffQ = FMath::Abs(RoundQ - Q);
+	const double OffR = FMath::Abs(RoundR - R);
+	const double OffS = FMath::Abs(RoundS - S);
+	if (OffQ > OffR && OffQ > OffS)
+	{
+		RoundQ = -RoundR - RoundS;
+	}
+	else if (OffR > OffS)
+	{
+		RoundR = -RoundQ - RoundS;
+	}
+	return FIntPoint(static_cast<int32>(RoundQ), static_cast<int32>(RoundR));
+}
+
+void ACivViewBoardActor::DrawGame()
+{
+	if (!Game)
+	{
 		return;
 	}
 	if (!BaseMaterial || BatchComponents.Num() != SlotCount || BatchComponents.ContainsByPredicate([](const UInstancedStaticMeshComponent* C) { return !C || !C->GetStaticMesh(); }))
@@ -237,15 +325,10 @@ void ACivViewBoardActor::RebuildBoard()
 		return;
 	}
 
-	const CivSim::GameState State = MakeScene(Rules, MapWidth, MapHeight, SimulatedTurns);
+	const CivSim::RuleTables& Rules = Game->Rules;
+	const CivSim::GameState& State = Game->State;
 	const float Size = HexSize;
-	const float Sqrt3 = std::sqrt(3.0f);
-
-	// Flat-topped hexes, axial coordinates: x = 1.5*q*size, y = sqrt(3)*(r + q/2)*size.
-	auto ToWorld = [Size, Sqrt3](CivSim::HexCoord C)
-	{
-		return FVector(1.5f * Size * C.Q, Sqrt3 * Size * (C.R + C.Q / 2.0f), 0.0f);
-	};
+	const auto ToWorld = [this](CivSim::HexCoord C) { return HexToLocal(C.Q, C.R); };
 
 	// All meshes are 100 units across and 100 units tall, centred on their origin.
 	// A hex of corner radius Size is 2 * Size across; 0.97 leaves a thin seam between tiles.
@@ -274,7 +357,6 @@ void ACivViewBoardActor::RebuildBoard()
 		return City ? City->Owner : 0;
 	};
 
-	int32 TileCount = 0;
 	for (int32 R = 0; R < State.Map.GetHeight(); ++R)
 	{
 		for (int32 Q = 0; Q < State.Map.GetWidth(); ++Q)
@@ -283,7 +365,6 @@ void ACivViewBoardActor::RebuildBoard()
 			const CivSim::Tile* Tile = State.Map.TileAt(Coord);
 			const FVector Centre = ToWorld(Coord);
 			Place(TerrainSlot(Tile->Terrain), Centre + FVector(0.0f, 0.0f, 5.0f), TileScale); // 10 units thick
-			++TileCount;
 
 			if (!Tile->Feature.empty())
 			{
@@ -331,23 +412,35 @@ void ACivViewBoardActor::RebuildBoard()
 		Place(UnitSlot + OwnerOffset(Unit.Owner), Location, FVector(Width, Width, 0.6f));
 	}
 
-	int32 UsedBatches = 0;
+	if (const CivSim::Unit* Selected = State.FindUnit(Game->Selected))
+	{
+		Place(SelectSlot, ToWorld(Selected->Position) + FVector(0.0f, 0.0f, TileTop + 0.6f),
+			FVector(Size * 0.9f / 50.0f, Size * 0.9f / 50.0f, 0.012f));
+		for (const CivSim::HexCoord Coord : CivSim::ReachableTiles(Rules, State, Selected->Id))
+		{
+			if (Coord != Selected->Position)
+			{
+				Place(ReachSlot, ToWorld(Coord) + FVector(0.0f, 0.0f, TileTop + 7.0f),
+					FVector(Size * 0.3f / 100.0f, Size * 0.3f / 100.0f, 0.03f));
+			}
+		}
+	}
+
 	for (int32 Slot = 0; Slot < SlotCount; ++Slot)
 	{
+		UInstancedStaticMeshComponent* Component = BatchComponents[Slot];
+		Component->ClearInstances();
 		if (Batches[Slot].Transforms.Num() == 0)
 		{
 			continue;
 		}
-		UInstancedStaticMeshComponent* Component = BatchComponents[Slot];
-		UMaterialInstanceDynamic* Dynamic = UMaterialInstanceDynamic::Create(BaseMaterial, this);
+		UMaterialInstanceDynamic* Dynamic = Cast<UMaterialInstanceDynamic>(Component->GetMaterial(0));
+		if (!Dynamic)
+		{
+			Dynamic = UMaterialInstanceDynamic::Create(BaseMaterial, this);
+			Component->SetMaterial(0, Dynamic);
+		}
 		Dynamic->SetVectorParameterValue(TEXT("Color"), SlotColor(Slot));
-		Component->SetMaterial(0, Dynamic);
 		Component->AddInstances(Batches[Slot].Transforms, false);
-		++UsedBatches;
 	}
-
-	const double ElapsedMs = (FPlatformTime::Seconds() - StartSeconds) * 1000.0;
-	UE_LOG(LogCivView, Log, TEXT("Board %dx%d: %d tiles, %d cities, %d units, turn %d, %d draw batches, rebuilt in %.1f ms"),
-		State.Map.GetWidth(), State.Map.GetHeight(), TileCount, static_cast<int32>(State.Cities.size()),
-		static_cast<int32>(State.Units.size()), State.Turn, UsedBatches, ElapsedMs);
 }

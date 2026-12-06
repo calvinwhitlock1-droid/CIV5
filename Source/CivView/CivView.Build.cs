@@ -15,6 +15,7 @@ public class CivView : ModuleRules
 			"Core",
 			"CoreUObject",
 			"Engine",
+			"InputCore", // mouse and key names for playing the board
 		});
 
 		PrivateIncludePaths.Add(System.IO.Path.Combine(ModuleDirectory, "..", "CivSim", "Public"));

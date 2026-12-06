@@ -1,14 +1,41 @@
 #pragma once
 
+#include "Engine/TimerHandle.h"
 #include "GameFramework/Actor.h"
 
 #include "CivViewBoardActor.generated.h"
 
+class FReply;
+class SWidget;
+class UCameraComponent;
 class UInstancedStaticMeshComponent;
 class UMaterialInterface;
+struct FCivViewGame;
+
+// A unit placed on the board when play starts.
+USTRUCT(BlueprintType)
+struct FCivViewStartUnit
+{
+	GENERATED_BODY()
+
+	// Player id: 1 or 2.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Play")
+	int32 Player = 1;
+
+	// A unit type name from the rule tables.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Play")
+	FString Type = TEXT("Warrior");
+
+	// Axial coordinates. The nearest allowed land tile is used if this one is not.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Play")
+	FIntPoint Tile = FIntPoint(0, 0);
+};
 
 // Draws a CivSim demo game in the level: terrain, forests, rivers, roads, cities,
-// borders and units. Everything of one kind and colour shares an instanced mesh, so the board costs a handful of draw
+// borders and units. In the editor it shows a demo with many units; in play two players
+// take turns with a few units each, selected and moved by clicking. Enter or the on-screen
+// button ends the turn; one player can be a placeholder AI that only passes.
+// Everything of one kind and colour shares an instanced mesh, so the board costs a handful of draw
 // calls however large it is. Components are created once in the constructor;
 // OnConstruction only changes their instances, so placing and moving the actor in
 // the editor does not create objects.
@@ -21,6 +48,42 @@ public:
 	ACivViewBoardActor();
 
 	virtual void OnConstruction(const FTransform& Transform) override;
+	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
+
+	// What the human's left click on the tile at axial (Q, R) does: select or deselect one of
+	// the active player's units there, otherwise move the selected unit to it.
+	UFUNCTION(BlueprintCallable, Category = "Play")
+	void ClickTile(int32 Q, int32 R);
+
+	// Moves a unit of the player whose turn it is. Returns false, logs why and changes
+	// nothing when it is another player's unit or the rules do not allow the move.
+	UFUNCTION(BlueprintCallable, Category = "Play")
+	bool MoveUnit(int32 UnitId, int32 Q, int32 R);
+
+	// The human ends their turn. Refused while the AI is playing.
+	UFUNCTION(BlueprintCallable, Category = "Play")
+	void EndTurn();
+
+	// The placeholder AI's whole turn. Runs by itself shortly after its turn starts.
+	UFUNCTION(BlueprintCallable, Category = "Play")
+	void RunAiTurn();
+
+	// Logs the turn, the active player and every unit.
+	UFUNCTION(BlueprintCallable, Category = "Play")
+	void LogState() const;
+
+	// Units created when play starts.
+	UPROPERTY(EditAnywhere, Category = "Play")
+	TArray<FCivViewStartUnit> StartUnits;
+
+	// Player id controlled by the placeholder AI; 0 lets the human play both.
+	UPROPERTY(EditAnywhere, Category = "Play")
+	int32 AiPlayer = 2;
+
+	// Pause before the AI ends its turn.
+	UPROPERTY(EditAnywhere, Category = "Play", meta = (ClampMin = "0.1"))
+	float AiTurnSeconds = 1.5f;
 
 	// Hex size in centimetres, from the centre of a hex to a corner.
 	UPROPERTY(EditAnywhere, Category = "Board", meta = (ClampMin = "20.0"))
@@ -42,7 +105,37 @@ public:
 	FString DataFolder = TEXT("Source/CivSim/Data");
 
 private:
+	// Height of the tile surface above the actor.
+	static constexpr float TileTop = 10.0f;
+
 	void RebuildBoard();
+	// Creates a fresh game from the rule tables; demo units are for the editor view only.
+	bool LoadGame(bool bDemoUnits);
+	void DrawGame();
+	void SpawnStartUnit(const FCivViewStartUnit& Start);
+	void SetUpControls();
+	void HandleClick();
+
+	// Turn flow and the turn panel (CivViewBoardTurns.cpp).
+	bool IsAiTurn() const;
+	FString PlayerLabel(int32 PlayerId) const;
+	FText TurnText() const;
+	void BeginTurn();
+	void AdvanceTurn();
+	void ShowTurnPanel();
+	FReply OnEndTurnClicked();
+
+	FTimerHandle AiTimer;
+	TSharedPtr<SWidget> TurnPanel;
+
+	// Flat-topped hexes in axial coordinates, in the actor's local space.
+	FVector HexToLocal(int32 Q, int32 R) const;
+	FIntPoint LocalToHex(const FVector& Location) const;
+
+	TSharedPtr<FCivViewGame> Game;
+
+	UPROPERTY(VisibleAnywhere, Category = "Play")
+	TObjectPtr<UCameraComponent> PlayCamera;
 
 	// One per kind of thing drawn. Created in the constructor; never loaded from a saved level,
 	// so levels saved with an older set of batches still work.
