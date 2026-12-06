@@ -11,12 +11,12 @@ Given a unit and the current game state, find the cheapest total movement cost t
 ## Rules
 
 1. The unit's budget is its `MovementRemaining`.
-2. Moving along a path spends each tile's entry cost ([terrain-move-cost.md](terrain-move-cost.md)). A unit with at least 1 movement left may enter the next tile whatever it costs; it then spends no more than it had. A unit with 0 left cannot go further. The cost to reach a tile is the least spent over all paths.
+2. Moving along a path spends each step's cost: the tile's entry cost ([terrain-move-cost.md](terrain-move-cost.md)) unless [rivers-and-roads.md](rivers-and-roads.md), [embarking.md](embarking.md) or [zone-of-control.md](zone-of-control.md) say otherwise. Costs are kept in sixtieths of a point; the tables below are in points. A unit with at least 1 movement left may enter the next tile whatever it costs; it then spends no more than it had. A unit with 0 left cannot go further. The cost to reach a tile is the least spent over all paths.
 3. The unit's own starting tile has cost 0.
 4. A tile is in the cost map when some path reaches it under rule 2. No cost exceeds the budget.
-5. **Blocking:** a tile occupied by a unit of a different owner (an enemy) is never entered, so no path passes through it.
-6. **Passing through:** a tile occupied by a unit of the same owner (a friend) can be passed through.
-7. **Stopping:** a tile is reachable (a valid place to end movement) when it is in the cost map and is not occupied by any unit other than the mover. Friendly-occupied and enemy-occupied tiles are never reachable.
+5. **Blocking:** a tile with another player's unit or city is never entered, so no path passes through it.
+6. **Passing through:** friendly units can be passed through.
+7. **Stopping:** a tile is reachable when it is in the cost map and the unit may end a move there ([stacking.md](stacking.md)).
 8. The mover's own tile is never blocked by itself.
 9. An unknown mover id yields no costs and no tiles.
 
@@ -64,5 +64,4 @@ Note: the map is `0 <= Q < W`, `0 <= R < H`, so an origin near `(0, 0)` has off-
 
 ## Open questions
 
-- Not modelled: zones of control (moving between two tiles next to an enemy combat unit uses all movement), attacking an enemy tile, and one military plus one civilian unit sharing a tile.
-- Not yet checked by play: the exact conditions for passing through a friendly unit with little movement left.
+- See the open questions in the movement specs linked above. Attacking is not modelled.

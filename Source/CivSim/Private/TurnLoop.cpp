@@ -1,5 +1,7 @@
 #include "CivSim/TurnLoop.h"
 
+#include "CivSim/Cities.h"
+
 namespace CivSim {
 
 bool EndTurn(const RuleTables& Rules, GameState& State, std::string& OutError)
@@ -27,6 +29,15 @@ bool EndTurn(const RuleTables& Rules, GameState& State, std::string& OutError)
         }
     }
 
+    for (const City& C : State.Cities)
+    {
+        if (C.Owner == NextOwner && !C.Producing.empty() && !Rules.FindUnitType(C.Producing) && !Rules.FindBuilding(C.Producing))
+        {
+            OutError = "city " + std::to_string(C.Id) + " is building unknown item '" + C.Producing + "'";
+            return false;
+        }
+    }
+
     State.ActivePlayerIndex = NextIndex;
     if (NextIndex == 0)
     {
@@ -37,7 +48,16 @@ bool EndTurn(const RuleTables& Rules, GameState& State, std::string& OutError)
     {
         if (U.Owner == NextOwner)
         {
-            U.MovementRemaining = Rules.FindUnitType(U.Type)->MaxMovement;
+            U.MovementRemaining = FullMovement(Rules, State.Map, U.Type, U.Position);
+        }
+    }
+
+    // Cities act after movement is restored, so a unit completed now starts with full movement.
+    for (const City& C : State.Cities)
+    {
+        if (C.Owner == NextOwner)
+        {
+            ProcessCityTurn(Rules, State, C.Id);
         }
     }
     return true;

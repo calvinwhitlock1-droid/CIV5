@@ -1,12 +1,12 @@
 # CivSim Rules (vertical slice)
 
-Engine-independent rules for the hex map, unit movement, and the turn loop.
+Engine-independent rules for the hex map, unit movement, cities, territory and the turn loop.
 Code lives in `Source/CivSim/`. Each spec below states the rule, its data
 table, and the tests that check it.
 
 ## Source of these rules
 
-Movement rules and numbers are described in our own words from data the
+Movement, city and border rules and numbers are described in our own words from data the
 contributor owns: the manual and gameplay configuration files of an installed
 copy (see [the clean-room policy](../README.md)). No original files, text or
 identifiers are copied, and nothing comes from disassembly or decompilation.
@@ -19,10 +19,16 @@ project's own. Numbers live only in the CSV tables under `Source/CivSim/Data/`.
 | --- | --- | --- |
 | [hex-coordinates.md](hex-coordinates.md) | Axial coordinates, distance, neighbours | none (fixed geometry) |
 | [tile-and-map.md](tile-and-map.md) | Tile, rectangular map, bounds | map size is a constructor argument |
-| [terrain-move-cost.md](terrain-move-cost.md) | Cost to enter a tile | `terrain_costs.csv` |
-| [reachable-tiles.md](reachable-tiles.md) | Cheapest-cost search, blocking, reachable set | uses terrain and unit tables |
+| [terrain-move-cost.md](terrain-move-cost.md) | Cost to enter a tile, features | `terrain_costs.csv`, `features.csv` |
+| [reachable-tiles.md](reachable-tiles.md) | Cheapest-cost search, reachable set | uses terrain and unit tables |
+| [rivers-and-roads.md](rivers-and-roads.md) | River crossing, road discount, bridges | `rules.csv` |
+| [zone-of-control.md](zone-of-control.md) | Moving next to enemy military units | `unit_types.csv` |
+| [stacking.md](stacking.md) | Sharing and passing through tiles | `unit_types.csv` |
+| [embarking.md](embarking.md) | Land units on water | `terrain_costs.csv`, `rules.csv` |
 | [unit-movement.md](unit-movement.md) | Unit type table, spawning, moving a unit | `unit_types.csv` |
-| [end-turn.md](end-turn.md) | Turn counter, active player, movement reset | uses unit table |
+| [city.md](city.md) | Founding, yields, citizens, growth, production | `buildings.csv`, `rules.csv` and others |
+| [borders.md](borders.md) | Culture expansion and buying tiles | `rules.csv` |
+| [end-turn.md](end-turn.md) | Turn counter, active player, turn start | uses unit table |
 
 ## Running the tests
 

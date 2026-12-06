@@ -1,7 +1,9 @@
 #include "CivViewBoardActor.h"
 
+#include "CivSim/Cities.h"
 #include "CivSim/Map.h"
 #include "CivSim/Tables.h"
+#include "CivSim/TurnLoop.h"
 #include "CivSim/Units.h"
 
 #include "Components/InstancedStaticMeshComponent.h"
@@ -20,24 +22,34 @@ DEFINE_LOG_CATEGORY_STATIC(LogCivView, Log, All);
 
 namespace
 {
-	// Terrain names in slot order. Slots 0-5 are terrain; slots 6-7 are owners 1 and 2.
+	// Draw batches. Terrain slots come first, in TerrainNames order.
 	constexpr int32 TerrainSlotCount = 6;
-	constexpr int32 SlotCount = TerrainSlotCount + 2;
-	const char* const TerrainNames[TerrainSlotCount] = {"Grassland", "Plains", "Hills", "Forest", "Mountain", "Ocean"};
+	constexpr int32 ForestSlot = 6;
+	constexpr int32 RiverSlot = 7;
+	constexpr int32 RoadSlot = 8;
+	constexpr int32 UnitSlot = 9;  // 9, 10: owners 1 and 2
+	constexpr int32 CitySlot = 11; // 11, 12: cities and borders of owners 1 and 2
+	constexpr int32 SlotCount = 13;
+	const char* const TerrainNames[TerrainSlotCount] = {"Grassland", "Plains", "Hills", "Mountain", "Coast", "Ocean"};
 
 	// Presentation only: colours per slot. Rules never read these.
 	FLinearColor SlotColor(int32 Slot)
 	{
 		switch (Slot)
 		{
-		case 0: return FLinearColor(0.25f, 0.60f, 0.20f); // Grassland
-		case 1: return FLinearColor(0.80f, 0.75f, 0.35f); // Plains
-		case 2: return FLinearColor(0.45f, 0.35f, 0.20f); // Hills
-		case 3: return FLinearColor(0.10f, 0.35f, 0.12f); // Forest
-		case 4: return FLinearColor(0.50f, 0.50f, 0.50f); // Mountain
-		case 5: return FLinearColor(0.10f, 0.30f, 0.70f); // Ocean
-		case 6: return FLinearColor(0.10f, 0.30f, 1.00f); // owner 1
-		default: return FLinearColor(1.00f, 0.20f, 0.20f); // owner 2
+		case 0: return FLinearColor(0.25f, 0.60f, 0.20f);  // Grassland
+		case 1: return FLinearColor(0.80f, 0.75f, 0.35f);  // Plains
+		case 2: return FLinearColor(0.45f, 0.35f, 0.20f);  // Hills
+		case 3: return FLinearColor(0.50f, 0.50f, 0.50f);  // Mountain
+		case 4: return FLinearColor(0.20f, 0.55f, 0.75f);  // Coast
+		case 5: return FLinearColor(0.05f, 0.18f, 0.50f);  // Ocean
+		case ForestSlot: return FLinearColor(0.03f, 0.22f, 0.06f);
+		case RiverSlot: return FLinearColor(0.15f, 0.65f, 1.00f);
+		case RoadSlot: return FLinearColor(0.22f, 0.12f, 0.05f);
+		case 9: return FLinearColor(0.10f, 0.30f, 1.00f);  // owner 1 units
+		case 10: return FLinearColor(1.00f, 0.15f, 0.15f); // owner 2 units
+		case 11: return FLinearColor(0.35f, 0.15f, 0.90f); // owner 1 cities and borders
+		default: return FLinearColor(1.00f, 0.45f, 0.00f); // owner 2 cities and borders
 		}
 	}
 
@@ -53,9 +65,9 @@ namespace
 		return 0; // unknown terrain is drawn as Grassland; the rule tables should list every terrain
 	}
 
-	int32 OwnerSlot(CivSim::PlayerId Owner)
+	int32 OwnerOffset(CivSim::PlayerId Owner)
 	{
-		return TerrainSlotCount + (Owner == 1 ? 0 : 1);
+		return Owner == 1 ? 0 : 1;
 	}
 
 	// Transforms for one instanced mesh.
@@ -64,25 +76,74 @@ namespace
 		TArray<FTransform> Transforms;
 	};
 
-	// Demo scene, sized by the caller. Terrain comes from a fixed pattern and units
-	// from a fixed grid, so the same size always gives the same board. Replace with real setup later.
-	CivSim::GameState MakeScene(const CivSim::RuleTables& Rules, int32 Width, int32 Height)
+	// Demo game, sized by the caller: fixed terrain with a river, a road and a sea shore,
+	// two cities, some rounds of play, then a grid of units. The same size and turn count
+	// always give the same board. Replace with real game setup later.
+	CivSim::GameState MakeScene(const CivSim::RuleTables& Rules, int32 Width, int32 Height, int32 Rounds)
 	{
 		static const char* const Pattern[] = {
 			"Grassland", "Grassland", "Grassland", "Grassland", "Grassland",
-			"Plains", "Hills", "Forest", "Forest", "Mountain", "Ocean"};
+			"Plains", "Plains", "Plains", "Hills", "Hills", "Mountain"};
 		constexpr int32 PatternSize = sizeof(Pattern) / sizeof(Pattern[0]);
 
 		CivSim::GameState State;
 		State.Map = CivSim::HexMap(Width, Height, "Grassland");
 		State.Players = {CivSim::Player{1, "Alice"}, CivSim::Player{2, "Bob"}};
 
+		const int32 RoadRow = Height / 2;
+		const int32 RiverColumn = Width / 2 - 1;
 		for (int32 R = 0; R < Height; ++R)
 		{
 			for (int32 Q = 0; Q < Width; ++Q)
 			{
 				const int32 Pick = (Q * 7 + R * 13 + (Q * R) % 5) % PatternSize;
 				State.Map.SetTerrain({Q, R}, Pattern[Pick]);
+				if ((Q * 5 + R * 3) % 7 == 0 && Pick < 8)
+				{
+					State.Map.SetFeature({Q, R}, "Forest");
+				}
+				if (Width > 6 && Q >= Width - 2)
+				{
+					State.Map.SetTerrain({Q, R}, Q == Width - 1 ? "Ocean" : "Coast");
+					State.Map.SetFeature({Q, R}, "");
+				}
+			}
+			// The sides facing the next column, east and north-east, form one unbroken river.
+			State.Map.SetRiver({RiverColumn, R}, 0);
+			State.Map.SetRiver({RiverColumn, R}, 1);
+		}
+		for (int32 Q = 0; Q + 2 < Width; ++Q)
+		{
+			if (State.Map.TileAt({Q, RoadRow})->Terrain == "Mountain")
+			{
+				State.Map.SetTerrain({Q, RoadRow}, "Plains");
+			}
+			State.Map.SetRoad({Q, RoadRow}, true);
+		}
+
+		// One city per player, each building a monument so its borders spread.
+		const CivSim::HexCoord Sites[] = {{3, RoadRow}, {Width - 5, RoadRow - 2}};
+		std::string Error;
+		for (int32 i = 0; i < 2; ++i)
+		{
+			if (!State.Map.Contains(Sites[i]))
+			{
+				continue;
+			}
+			State.Map.SetTerrain(Sites[i], "Grassland");
+			State.Map.SetFeature(Sites[i], "");
+			const CivSim::UnitId Settler = CivSim::SpawnUnit(Rules, State, State.Players[i].Id, "Settler", Sites[i]);
+			const CivSim::CityId City = CivSim::FoundCity(Rules, State, Settler, Error);
+			if (City != CivSim::NoCity)
+			{
+				CivSim::SetProduction(Rules, State, City, "Monument", Error);
+			}
+		}
+		for (int32 Turn = 0; Turn < Rounds * 2; ++Turn)
+		{
+			if (!CivSim::EndTurn(Rules, State, Error))
+			{
+				break;
 			}
 		}
 
@@ -93,14 +154,14 @@ namespace
 			{
 				const CivSim::PlayerId Owner = ((Q / 4 + R / 3) % 2) == 0 ? 1 : 2;
 				const char* Type = ((Q + R) % 2) == 0 ? "Warrior" : "Scout";
-				// Land units cannot stand on every terrain, so take the first free tile eastwards.
-			for (int32 Offset = 0; Offset < 4; ++Offset)
-			{
-				if (CivSim::SpawnUnit(Rules, State, Owner, Type, {Q + Offset, R}) != CivSim::NoUnit)
+				// Land units cannot stand on every tile, so take the first free one eastwards.
+				for (int32 Offset = 0; Offset < 4; ++Offset)
 				{
-					break;
+					if (CivSim::SpawnUnit(Rules, State, Owner, Type, {Q + Offset, R}) != CivSim::NoUnit)
+					{
+						break;
+					}
 				}
-			}
 			}
 		}
 		return State;
@@ -115,6 +176,8 @@ ACivViewBoardActor::ACivViewBoardActor()
 	SetRootComponent(Root);
 
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> CylinderAsset(TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> ConeAsset(TEXT("/Engine/BasicShapes/Cone.Cone"));
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> CubeAsset(TEXT("/Engine/BasicShapes/Cube.Cube"));
 	// Flat-topped hexagonal prism: 100 units corner to corner and 100 tall, centred.
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> HexAsset(TEXT("/Game/CivView/SM_HexTile.SM_HexTile"));
 	static ConstructorHelpers::FObjectFinder<UMaterialInterface> MaterialAsset(TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
@@ -122,9 +185,22 @@ ACivViewBoardActor::ACivViewBoardActor()
 
 	for (int32 Slot = 0; Slot < SlotCount; ++Slot)
 	{
-		UInstancedStaticMeshComponent* Component = CreateDefaultSubobject<UInstancedStaticMeshComponent>(*FString::Printf(TEXT("Batch%d"), Slot));
+		UInstancedStaticMeshComponent* Component = CreateDefaultSubobject<UInstancedStaticMeshComponent>(*FString::Printf(TEXT("Draw%d"), Slot));
 		Component->SetupAttachment(Root);
-		Component->SetStaticMesh(Slot < TerrainSlotCount ? HexAsset.Object : CylinderAsset.Object);
+		UStaticMesh* Mesh = CubeAsset.Object;
+		if (Slot < TerrainSlotCount)
+		{
+			Mesh = HexAsset.Object;
+		}
+		else if (Slot == ForestSlot)
+		{
+			Mesh = ConeAsset.Object;
+		}
+		else if (Slot == UnitSlot || Slot == UnitSlot + 1)
+		{
+			Mesh = CylinderAsset.Object;
+		}
+		Component->SetStaticMesh(Mesh);
 		Component->SetMaterial(0, BaseMaterial);
 		BatchComponents.Add(Component);
 	}
@@ -155,13 +231,13 @@ void ACivViewBoardActor::RebuildBoard()
 		UE_LOG(LogCivView, Error, TEXT("Cannot load rule tables from %s: %s"), *Folder, UTF8_TO_TCHAR(Error.c_str()));
 		return;
 	}
-	if (!BaseMaterial || BatchComponents.Num() != SlotCount || !BatchComponents[0]->GetStaticMesh() || !BatchComponents[TerrainSlotCount]->GetStaticMesh())
+	if (!BaseMaterial || BatchComponents.Num() != SlotCount || BatchComponents.ContainsByPredicate([](const UInstancedStaticMeshComponent* C) { return !C || !C->GetStaticMesh(); }))
 	{
 		UE_LOG(LogCivView, Error, TEXT("Board mesh or material assets are missing"));
 		return;
 	}
 
-	const CivSim::GameState State = MakeScene(Rules, MapWidth, MapHeight);
+	const CivSim::GameState State = MakeScene(Rules, MapWidth, MapHeight, SimulatedTurns);
 	const float Size = HexSize;
 	const float Sqrt3 = std::sqrt(3.0f);
 
@@ -171,13 +247,33 @@ void ACivViewBoardActor::RebuildBoard()
 		return FVector(1.5f * Size * C.Q, Sqrt3 * Size * (C.R + C.Q / 2.0f), 0.0f);
 	};
 
-	// Both meshes are 100 units across and 100 units tall, centred on their origin.
+	// All meshes are 100 units across and 100 units tall, centred on their origin.
 	// A hex of corner radius Size is 2 * Size across; 0.97 leaves a thin seam between tiles.
 	const FVector TileScale(Size * 0.97f / 50.0f, Size * 0.97f / 50.0f, 0.1f);
-	const FVector UnitScale(Size * 0.5f / 100.0f, Size * 0.5f / 100.0f, 0.6f);
 
 	TArray<FSlotBatch> Batches;
 	Batches.SetNum(SlotCount);
+	const auto Place = [&Batches](int32 Slot, const FVector& Location, const FVector& Scale, float Yaw = 0.0f)
+	{
+		Batches[Slot].Transforms.Add(FTransform(FRotator(0.0f, Yaw, 0.0f).Quaternion(), Location, Scale));
+	};
+	// A flat bar on the tile surface, long along or across the line towards a neighbour.
+	const auto Bar = [&Place, Size](int32 Slot, const FVector& From, const FVector& To, float Fraction, float Z,
+		float Along, float Across)
+	{
+		const FVector Step = To - From;
+		FVector Location = From + Step * Fraction;
+		Location.Z = Z;
+		Place(Slot, Location, FVector(Along * Size / 100.0f, Across * Size / 100.0f, 0.04f),
+			static_cast<float>(FMath::RadiansToDegrees(FMath::Atan2(Step.Y, Step.X))));
+	};
+	const auto TileOwner = [&State](CivSim::HexCoord C) -> CivSim::PlayerId
+	{
+		const CivSim::Tile* T = State.Map.TileAt(C);
+		const CivSim::City* City = T ? State.FindCity(T->OwnerCity) : nullptr;
+		return City ? City->Owner : 0;
+	};
+
 	int32 TileCount = 0;
 	for (int32 R = 0; R < State.Map.GetHeight(); ++R)
 	{
@@ -185,18 +281,54 @@ void ACivViewBoardActor::RebuildBoard()
 		{
 			const CivSim::HexCoord Coord{Q, R};
 			const CivSim::Tile* Tile = State.Map.TileAt(Coord);
-			FVector Location = ToWorld(Coord);
-			Location.Z = 5.0f; // half of the 10-unit-thick tile
-			Batches[TerrainSlot(Tile->Terrain)].Transforms.Add(FTransform(FQuat::Identity, Location, TileScale));
+			const FVector Centre = ToWorld(Coord);
+			Place(TerrainSlot(Tile->Terrain), Centre + FVector(0.0f, 0.0f, 5.0f), TileScale); // 10 units thick
 			++TileCount;
+
+			if (!Tile->Feature.empty())
+			{
+				Place(ForestSlot, Centre + FVector(-Size * 0.25f, Size * 0.2f, 25.0f), FVector(Size * 0.6f / 100.0f, Size * 0.6f / 100.0f, 0.3f));
+			}
+
+			const CivSim::PlayerId Holder = TileOwner(Coord);
+			const auto Neighbors = CivSim::HexNeighbors(Coord);
+			for (int32 Side = 0; Side < 6; ++Side)
+			{
+				const FVector Next = ToWorld(Neighbors[Side]);
+				// Shared sides and road links are drawn once, from the tile that sees them as east or north.
+				if ((Tile->RiverEdges & (1 << Side)) != 0 && (Side < 3 || !State.Map.Contains(Neighbors[Side])))
+				{
+					Bar(RiverSlot, Centre, Next, 0.5f, 12.0f, 0.18f, 1.05f);
+				}
+				const CivSim::Tile* Other = State.Map.TileAt(Neighbors[Side]);
+				if (Side < 3 && Tile->bRoad && Other && Other->bRoad)
+				{
+					Bar(RoadSlot, Centre, Next, 0.5f, 13.0f, 1.75f, 0.14f);
+				}
+				if (Holder != 0 && TileOwner(Neighbors[Side]) != Holder)
+				{
+					Bar(CitySlot + OwnerOffset(Holder), Centre, Next, 0.42f, 14.0f, 0.09f, 0.92f);
+				}
+			}
 		}
+	}
+
+	for (const CivSim::City& City : State.Cities)
+	{
+		Place(CitySlot + OwnerOffset(City.Owner), ToWorld(City.Position) + FVector(0.0f, 0.0f, 35.0f),
+			FVector(Size * 0.8f / 100.0f, Size * 0.8f / 100.0f, 0.5f));
 	}
 
 	for (const CivSim::Unit& Unit : State.Units)
 	{
+		const CivSim::UnitTypeRule* Type = Rules.FindUnitType(Unit.Type);
+		const bool bCombat = !Type || Type->bCombat;
 		FVector Location = ToWorld(Unit.Position);
-		Location.Z = 40.0f; // on top of the tile: 10 + half of the 60-unit-tall piece
-		Batches[OwnerSlot(Unit.Owner)].Transforms.Add(FTransform(FQuat::Identity, Location, UnitScale));
+		// Civilians are smaller and sit to one side, so a stacked pair stays visible.
+		const float Width = Size * (bCombat ? 0.5f : 0.3f) / 100.0f;
+		Location.X += bCombat ? 0.0f : Size * 0.45f;
+		Location.Z = CivSim::CityAt(State, Unit.Position) ? 90.0f : 40.0f; // on the city block or the tile
+		Place(UnitSlot + OwnerOffset(Unit.Owner), Location, FVector(Width, Width, 0.6f));
 	}
 
 	int32 UsedBatches = 0;
@@ -215,7 +347,7 @@ void ACivViewBoardActor::RebuildBoard()
 	}
 
 	const double ElapsedMs = (FPlatformTime::Seconds() - StartSeconds) * 1000.0;
-	UE_LOG(LogCivView, Log, TEXT("Board %dx%d: %d tiles, %d units, %d draw batches, rebuilt in %.1f ms"),
-		State.Map.GetWidth(), State.Map.GetHeight(), TileCount, static_cast<int32>(State.Units.size()),
-		UsedBatches, ElapsedMs);
+	UE_LOG(LogCivView, Log, TEXT("Board %dx%d: %d tiles, %d cities, %d units, turn %d, %d draw batches, rebuilt in %.1f ms"),
+		State.Map.GetWidth(), State.Map.GetHeight(), TileCount, static_cast<int32>(State.Cities.size()),
+		static_cast<int32>(State.Units.size()), State.Turn, UsedBatches, ElapsedMs);
 }

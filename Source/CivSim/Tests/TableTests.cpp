@@ -11,7 +11,7 @@ CIVSIM_TEST(Tables_ParseTerrain_ReadsValues)
 {
     RuleTables Rules;
     std::string Error;
-    CHECK(ParseTerrainTable("name,move_cost,passable\nHills,2,1\nMountain,0,0\n", Rules, Error));
+    CHECK(ParseTerrainTable("name,move_cost,passable,water,food,production,gold,influence_cost\nHills,2,1,0,0,0,0,0\nMountain,0,0,0,0,0,0,0\n", Rules, Error));
     const TerrainRule* Hills = Rules.FindTerrain("Hills");
     const TerrainRule* Mountain = Rules.FindTerrain("Mountain");
     CHECK(Hills != nullptr);
@@ -25,7 +25,7 @@ CIVSIM_TEST(Tables_ParseTerrain_SkipsCommentsAndBlankLines)
 {
     RuleTables Rules;
     std::string Error;
-    CHECK(ParseTerrainTable("# comment\n\nname,move_cost,passable\n# another\nPlains,1,1\n", Rules, Error));
+    CHECK(ParseTerrainTable("# comment\n\nname,move_cost,passable,water,food,production,gold,influence_cost\n# another\nPlains,1,1,0,0,0,0,0\n", Rules, Error));
     CHECK(Rules.FindTerrain("Plains") != nullptr);
 }
 
@@ -33,7 +33,7 @@ CIVSIM_TEST(Tables_ParseTerrain_RejectsWrongHeader)
 {
     RuleTables Rules;
     std::string Error;
-    CHECK(!ParseTerrainTable("name,cost,passable\nPlains,1,1\n", Rules, Error));
+    CHECK(!ParseTerrainTable("name,cost,passable,water,food,production,gold,influence_cost\nPlains,1,1,0,0,0,0,0\n", Rules, Error));
     CHECK(!Error.empty());
 }
 
@@ -41,30 +41,30 @@ CIVSIM_TEST(Tables_ParseTerrain_RejectsDuplicateName)
 {
     RuleTables Rules;
     std::string Error;
-    CHECK(!ParseTerrainTable("name,move_cost,passable\nPlains,1,1\nPlains,2,1\n", Rules, Error));
+    CHECK(!ParseTerrainTable("name,move_cost,passable,water,food,production,gold,influence_cost\nPlains,1,1,0,0,0,0,0\nPlains,2,1,0,0,0,0,0\n", Rules, Error));
 }
 
 CIVSIM_TEST(Tables_ParseTerrain_RejectsBadNumbers)
 {
     RuleTables Rules;
     std::string Error;
-    CHECK(!ParseTerrainTable("name,move_cost,passable\nPlains,one,1\n", Rules, Error));
-    CHECK(!ParseTerrainTable("name,move_cost,passable\nPlains,-1,1\n", Rules, Error));
-    CHECK(!ParseTerrainTable("name,move_cost,passable\nPlains,1,2\n", Rules, Error));
-    CHECK(!ParseTerrainTable("name,move_cost,passable\nPlains,1\n", Rules, Error));
+    CHECK(!ParseTerrainTable("name,move_cost,passable,water,food,production,gold,influence_cost\nPlains,one,1,0,0,0,0,0\n", Rules, Error));
+    CHECK(!ParseTerrainTable("name,move_cost,passable,water,food,production,gold,influence_cost\nPlains,-1,1,0,0,0,0,0\n", Rules, Error));
+    CHECK(!ParseTerrainTable("name,move_cost,passable,water,food,production,gold,influence_cost\nPlains,1,2,0,0,0,0,0\n", Rules, Error));
+    CHECK(!ParseTerrainTable("name,move_cost,passable,water,food,production,gold,influence_cost\nPlains,1\n", Rules, Error));
 }
 
 CIVSIM_TEST(Tables_ParseUnitTypes_ReadsMaxMovement)
 {
     RuleTables Rules;
     std::string Error;
-    CHECK(ParseUnitTypeTable("name,max_movement,ignores_terrain_cost\nScout,3,1\n", Rules, Error));
+    CHECK(ParseUnitTypeTable("name,max_movement,ignores_terrain_cost,combat,cost,min_city_size,food_builds,founds_city\nScout,3,1,1,25,0,0,0\n", Rules, Error));
     const UnitTypeRule* Scout = Rules.FindUnitType("Scout");
     CHECK(Scout != nullptr);
     CHECK_EQ(Scout->MaxMovement, 3);
     CHECK(Scout->bIgnoresTerrainCost);
     CHECK(Rules.FindUnitType("Tank") == nullptr);
-    CHECK(!ParseUnitTypeTable("name,max_movement,ignores_terrain_cost\nTank,3,2\n", Rules, Error));
+    CHECK(!ParseUnitTypeTable("name,max_movement,ignores_terrain_cost,combat,cost,min_city_size,food_builds,founds_city\nTank,3,2,1,25,0,0,0\n", Rules, Error));
 }
 
 CIVSIM_TEST(Tables_LoadShippedData_ParsesAndContainsExpectedRows)
@@ -90,9 +90,18 @@ CIVSIM_TEST(Tables_LoadShippedData_ParsesAndContainsExpectedRows)
     CHECK_EQ(Scout->MaxMovement, 2);
     CHECK(Scout->bIgnoresTerrainCost);
 
-    const TerrainRule* Marsh = Rules.FindTerrain("Marsh");
+    const FeatureRule* Marsh = Rules.FindFeature("Marsh");
     CHECK(Marsh != nullptr);
     CHECK_EQ(Marsh->MoveCost, 3);
+}
+
+CIVSIM_TEST(Tables_ParseConstants_RequiresEveryKnownRule)
+{
+    RuleTables Rules;
+    std::string Error;
+    CHECK(!ParseConstantsTable("name,value\nroad_move_cost,30\n", Rules, Error)); // others missing
+    CHECK(!ParseConstantsTable("name,value\nno_such_rule,1\n", Rules, Error));
+    CHECK(!Error.empty());
 }
 
 CIVSIM_TEST(Tables_LoadMissingDirectory_Fails)

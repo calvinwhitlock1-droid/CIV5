@@ -7,8 +7,8 @@
 class UInstancedStaticMeshComponent;
 class UMaterialInterface;
 
-// Draws the CivSim hex board and its units in the level. Tiles of one terrain and
-// units of one owner share an instanced mesh, so the board costs a handful of draw
+// Draws a CivSim demo game in the level: terrain, forests, rivers, roads, cities,
+// borders and units. Everything of one kind and colour shares an instanced mesh, so the board costs a handful of draw
 // calls however large it is. Components are created once in the constructor;
 // OnConstruction only changes their instances, so placing and moving the actor in
 // the editor does not create objects.
@@ -28,20 +28,25 @@ public:
 
 	// Map size in hexes. Large values are a stress test for rebuild and draw cost.
 	UPROPERTY(EditAnywhere, Category = "Board", meta = (ClampMin = "1", ClampMax = "500"))
-	int32 MapWidth = 8;
+	int32 MapWidth = 16;
 
 	UPROPERTY(EditAnywhere, Category = "Board", meta = (ClampMin = "1", ClampMax = "500"))
-	int32 MapHeight = 6;
+	int32 MapHeight = 12;
 
-	// Folder with terrain_costs.csv and unit_types.csv, relative to the project folder.
+	// Rounds played after the demo cities are founded, so borders and cities can grow.
+	UPROPERTY(EditAnywhere, Category = "Board", meta = (ClampMin = "0", ClampMax = "500"))
+	int32 SimulatedTurns = 60;
+
+	// Folder with the rule tables, relative to the project folder.
 	UPROPERTY(EditAnywhere, Category = "Board")
 	FString DataFolder = TEXT("Source/CivSim/Data");
 
 private:
 	void RebuildBoard();
 
-	// Fixed set: one per terrain (6) and one per owner (2). Created in the constructor.
-	UPROPERTY(VisibleAnywhere, Category = "Board")
+	// One per kind of thing drawn. Created in the constructor; never loaded from a saved level,
+	// so levels saved with an older set of batches still work.
+	UPROPERTY(VisibleAnywhere, Transient, Category = "Board")
 	TArray<TObjectPtr<UInstancedStaticMeshComponent>> BatchComponents;
 
 	UPROPERTY()

@@ -8,6 +8,7 @@
 using namespace CivSim;
 using CivSimTest::MakeTestRules;
 using CivSimTest::MakeTwoPlayerGame;
+using CivSimTest::Points;
 
 // Spec: Docs/specs/end-turn.md and Docs/specs/unit-movement.md
 
@@ -31,7 +32,7 @@ CIVSIM_TEST(Units_SpawnUnit_GivesFullMovementAndRejectsBadInput)
     GameState State = MakeTwoPlayerGame(4, 4);
 
     const UnitId Scout = Spawn(Rules, State, 1, "Scout", {0, 0});
-    CHECK_EQ(State.FindUnit(Scout)->MovementRemaining, 3);
+    CHECK_EQ(State.FindUnit(Scout)->MovementRemaining, Points(3));
 
     CHECK(SpawnUnit(Rules, State, 1, "Tank", {1, 1}) == NoUnit);   // unknown type
     CHECK(SpawnUnit(Rules, State, 9, "Warrior", {1, 1}) == NoUnit); // unknown owner
@@ -77,11 +78,11 @@ CIVSIM_TEST(EndTurn_ResetsMovementOnlyForNewlyActivePlayer)
     State.FindUnit(Bob)->MovementRemaining = 0;
 
     CHECK(EndTurn(Rules, State, Error)); // Alice ends, Bob starts
-    CHECK_EQ(State.FindUnit(Bob)->MovementRemaining, 3);
+    CHECK_EQ(State.FindUnit(Bob)->MovementRemaining, Points(3));
     CHECK_EQ(State.FindUnit(Alice)->MovementRemaining, 0);
 
     CHECK(EndTurn(Rules, State, Error)); // Bob ends, Alice starts
-    CHECK_EQ(State.FindUnit(Alice)->MovementRemaining, 2);
+    CHECK_EQ(State.FindUnit(Alice)->MovementRemaining, Points(2));
 }
 
 CIVSIM_TEST(EndTurn_MoveThenFullRoundRestoresMovement)
@@ -92,11 +93,11 @@ CIVSIM_TEST(EndTurn_MoveThenFullRoundRestoresMovement)
     const UnitId Alice = Spawn(Rules, State, 1, "Warrior", {0, 0});
 
     CHECK(TryMoveUnit(Rules, State, Alice, {1, 0}));
-    CHECK_EQ(State.FindUnit(Alice)->MovementRemaining, 1);
+    CHECK_EQ(State.FindUnit(Alice)->MovementRemaining, Points(1));
 
     CHECK(EndTurn(Rules, State, Error));
     CHECK(EndTurn(Rules, State, Error));
-    CHECK_EQ(State.FindUnit(Alice)->MovementRemaining, 2);
+    CHECK_EQ(State.FindUnit(Alice)->MovementRemaining, Points(2));
     CHECK_EQ(State.Turn, 2);
 }
 

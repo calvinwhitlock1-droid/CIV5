@@ -2,22 +2,6 @@
 
 namespace CivSim {
 
-namespace {
-
-bool IsPlayer(const GameState& State, PlayerId Id)
-{
-    for (const Player& P : State.Players)
-    {
-        if (P.Id == Id)
-        {
-            return true;
-        }
-    }
-    return false;
-}
-
-} // namespace
-
 Unit* GameState::FindUnit(UnitId Id)
 {
     for (Unit& U : Units)
@@ -42,12 +26,135 @@ const Unit* GameState::FindUnit(UnitId Id) const
     return nullptr;
 }
 
+Player* GameState::FindPlayer(PlayerId Id)
+{
+    for (Player& P : Players)
+    {
+        if (P.Id == Id)
+        {
+            return &P;
+        }
+    }
+    return nullptr;
+}
+
+const Player* GameState::FindPlayer(PlayerId Id) const
+{
+    return const_cast<GameState*>(this)->FindPlayer(Id);
+}
+
+City* GameState::FindCity(CityId Id)
+{
+    for (City& C : Cities)
+    {
+        if (C.Id == Id)
+        {
+            return &C;
+        }
+    }
+    return nullptr;
+}
+
+const City* GameState::FindCity(CityId Id) const
+{
+    return const_cast<GameState*>(this)->FindCity(Id);
+}
+
+const City* CityAt(const GameState& State, HexCoord Coord)
+{
+    for (const City& C : State.Cities)
+    {
+        if (C.Position == Coord)
+        {
+            return &C;
+        }
+    }
+    return nullptr;
+}
+
+bool IsWater(const RuleTables& Rules, const HexMap& Map, HexCoord Coord)
+{
+    const Tile* T = Map.TileAt(Coord);
+    const TerrainRule* Terrain = T ? Rules.FindTerrain(T->Terrain) : nullptr;
+    return Terrain && Terrain->Water != LandTerrain;
+}
+
+bool CanEnterTile(const RuleTables& Rules, const GameState& State, PlayerId Owner, HexCoord Coord)
+{
+    const Tile* T = State.Map.TileAt(Coord);
+    const TerrainRule* Terrain = T ? Rules.FindTerrain(T->Terrain) : nullptr;
+    const Player* P = State.FindPlayer(Owner);
+    if (!Terrain || !Terrain->bPassable || !P)
+    {
+        return false;
+    }
+    if (!T->Feature.empty())
+    {
+        const FeatureRule* Feature = Rules.FindFeature(T->Feature);
+        if (!Feature || !Feature->bPassable)
+        {
+            return false;
+        }
+    }
+    if (Terrain->Water == ShallowWater)
+    {
+        return P->bCanEmbark;
+    }
+    if (Terrain->Water == DeepWater)
+    {
+        return P->bCanEmbark && P->bCanCrossOcean;
+    }
+    return true;
+}
+
+bool IsEnemyTile(const GameState& State, PlayerId Owner, HexCoord Coord)
+{
+    for (const Unit& U : State.Units)
+    {
+        if (U.Owner != Owner && U.Position == Coord)
+        {
+            return true;
+        }
+    }
+    const City* C = CityAt(State, Coord);
+    return C && C->Owner != Owner;
+}
+
+bool CanEndOn(const RuleTables& Rules, const GameState& State, PlayerId Owner, const std::string& Type,
+    HexCoord Coord, UnitId IgnoreId)
+{
+    const UnitTypeRule* Rule = Rules.FindUnitType(Type);
+    if (!Rule || IsEnemyTile(State, Owner, Coord))
+    {
+        return false;
+    }
+    for (const Unit& U : State.Units)
+    {
+        if (U.Id != IgnoreId && U.Position == Coord)
+        {
+            const UnitTypeRule* Other = Rules.FindUnitType(U.Type);
+            if (!Other || Other->bCombat == Rule->bCombat)
+            {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
+int32_t FullMovement(const RuleTables& Rules, const HexMap& Map, const std::string& Type, HexCoord Position)
+{
+    const UnitTypeRule* Rule = Rules.FindUnitType(Type);
+    if (!Rule)
+    {
+        return 0;
+    }
+    return (IsWater(Rules, Map, Position) ? Rules.Constants.EmbarkedMovement : Rule->MaxMovement) * MovePoint;
+}
+
 UnitId SpawnUnit(const RuleTables& Rules, GameState& State, PlayerId Owner, const std::string& Type, HexCoord Position)
 {
-    const UnitTypeRule* TypeRule = Rules.FindUnitType(Type);
-    const Tile* Ground = State.Map.TileAt(Position);
-    const TerrainRule* Terrain = Ground ? Rules.FindTerrain(Ground->Terrain) : nullptr;
-    if (!TypeRule || !IsPlayer(State, Owner) || !Terrain || !Terrain->bPassable || UnitAt(State, Position) != nullptr)
+    if (!CanEnterTile(Rules, State, Owner, Position) || !CanEndOn(Rules, State, Owner, Type, Position))
     {
         return NoUnit;
     }
@@ -67,7 +174,7 @@ UnitId SpawnUnit(const RuleTables& Rules, GameState& State, PlayerId Owner, cons
     NewUnit.Owner = Owner;
     NewUnit.Type = Type;
     NewUnit.Position = Position;
-    NewUnit.MovementRemaining = TypeRule->MaxMovement;
+    NewUnit.MovementRemaining = FullMovement(Rules, State.Map, Type, Position);
     State.Units.push_back(NewUnit);
     return NextId;
 }

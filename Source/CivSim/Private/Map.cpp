@@ -35,4 +35,64 @@ bool HexMap::SetTerrain(HexCoord Coord, const std::string& Terrain)
     return true;
 }
 
+bool HexMap::SetFeature(HexCoord Coord, const std::string& Feature)
+{
+    Tile* T = TileAt(Coord);
+    if (!T)
+    {
+        return false;
+    }
+    T->Feature = Feature;
+    return true;
+}
+
+bool HexMap::SetRoad(HexCoord Coord, bool bRoad)
+{
+    Tile* T = TileAt(Coord);
+    if (!T)
+    {
+        return false;
+    }
+    T->bRoad = bRoad;
+    return true;
+}
+
+bool HexMap::SetRiver(HexCoord Coord, int32_t Direction, bool bRiver)
+{
+    Tile* T = TileAt(Coord);
+    if (!T || Direction < 0 || Direction >= 6)
+    {
+        return false;
+    }
+    const auto Apply = [bRiver](Tile& Target, int32_t Side)
+    {
+        const uint8_t Bit = static_cast<uint8_t>(1u << Side);
+        Target.RiverEdges = static_cast<uint8_t>(bRiver ? (Target.RiverEdges | Bit) : (Target.RiverEdges & ~Bit));
+    };
+    Apply(*T, Direction);
+    if (Tile* Other = TileAt(HexNeighbors(Coord)[Direction]))
+    {
+        Apply(*Other, (Direction + 3) % 6); // the opposite side
+    }
+    return true;
+}
+
+bool HexMap::HasRiverBetween(HexCoord A, HexCoord B) const
+{
+    const Tile* T = TileAt(A);
+    if (!T)
+    {
+        return false;
+    }
+    const auto Neighbors = HexNeighbors(A);
+    for (int32_t Side = 0; Side < 6; ++Side)
+    {
+        if (Neighbors[Side] == B)
+        {
+            return (T->RiverEdges & (1u << Side)) != 0;
+        }
+    }
+    return false;
+}
+
 } // namespace CivSim

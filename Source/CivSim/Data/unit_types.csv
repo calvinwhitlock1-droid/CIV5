@@ -1,7 +1,11 @@
-# Unit type table. Spec: Docs/specs/unit-movement.md
+# Unit type table. Specs: Docs/specs/unit-movement.md and Docs/specs/city.md
 # max_movement: movement points restored at the start of the owner's turn
 # ignores_terrain_cost: 1 = every tile the unit may enter costs 1
-name,max_movement,ignores_terrain_cost
-Warrior,2,0
-Scout,2,1
-Settler,2,0
+# combat: 1 = military unit, 0 = civilian
+# cost: production needed; min_city_size: population needed to build it
+# food_builds: 1 = surplus food counts as production while building it
+name,max_movement,ignores_terrain_cost,combat,cost,min_city_size,food_builds,founds_city
+Warrior,2,0,1,40,0,0,0
+Scout,2,1,1,25,0,0,0
+Settler,2,0,0,106,2,1,1
+Worker,2,0,0,70,0,0,0

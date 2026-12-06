@@ -1,70 +1,36 @@
 # Terrain movement cost
 
-**Source:** data the contributor owns: the manual and the gameplay configuration files (latest expansion ruleset) of an installed copy. Described here in our own words.
-**Code:** `Source/CivSim/Public/CivSim/Movement.h` (`TileMoveCost`), `Source/CivSim/Public/CivSim/Tables.h`
-**Data:** `Source/CivSim/Data/terrain_costs.csv`
-**Tests:** `Source/CivSim/Tests/MovementTests.cpp` (`Movement_TileMoveCost_*`), `Source/CivSim/Tests/TableTests.cpp` (`Tables_*`)
-
-## Scope
-
-The cost, in movement points (MP), for a unit to enter a tile. Depends only on the tile's terrain. Units are handled in [reachable-tiles.md](reachable-tiles.md).
+**Source:** the manual and gameplay configuration files (latest expansion ruleset) of an installed copy the contributor owns, described in our own words. Rows marked *assumed* are not stated by either and are this project's guess.
+**Code:** `Source/CivSim/Public/CivSim/Movement.h` (`TileMoveCost`)
+**Data:** `Source/CivSim/Data/terrain_costs.csv`, `features.csv`
+**Tests:** `MovementTests.cpp` (`Movement_TileMoveCost_*`), `TerrainMovementTests.cpp` (`Features_*`), `TableTests.cpp`
 
 ## Rules
 
-1. Each terrain has `move_cost` (MP, integer, >= 0) and `passable` (1 or 0).
-2. Entering a passable tile costs its terrain's `move_cost`.
-3. An impassable terrain (`passable = 0`) can never be entered. Its `move_cost` is ignored.
-4. A tile off the map, or whose terrain is not in the table, has no entry cost (cannot be entered).
-5. The cost is charged when a unit enters the tile, not when it leaves.
-6. A unit with any movement left may enter a tile that costs more than it has ([reachable-tiles.md](reachable-tiles.md)).
-7. Some unit types ignore terrain cost: every tile they may enter costs 1 ([unit-movement.md](unit-movement.md)).
+1. A tile has a terrain and may have one feature.
+2. With no feature, entering costs the terrain's `move_cost`.
+3. With a feature, entering costs the feature's `move_cost`, plus whatever the terrain costs above 1 (*assumed*: the settings files list the extra cost of hills separately, which suggests it adds).
+4. A tile is impassable when its terrain or its feature is impassable, when either name is unknown, or when it is off the map.
+5. Rivers, roads, embarking and zones of control change the cost of a particular step: see [rivers-and-roads.md](rivers-and-roads.md), [embarking.md](embarking.md), [zone-of-control.md](zone-of-control.md).
 
-## Data table: `terrain_costs.csv`
+## Data
 
-| name | move_cost | passable | Notes |
-| --- | --- | --- | --- |
-| Grassland | 1 | 1 | |
-| Plains | 1 | 1 | |
-| Desert | 1 | 1 | |
-| Tundra | 1 | 1 | |
-| Snow | 1 | 1 | |
-| Hills | 2 | 1 | |
-| Forest | 2 | 1 | |
-| Jungle | 2 | 1 | |
-| Marsh | 3 | 1 | |
-| Mountain | 0 | 0 | impassable |
-| Coast | 0 | 0 | land units cannot enter without embarking (not modelled) |
-| Ocean | 0 | 0 | as Coast |
-
-## Table format
-
-- Header must be exactly `name,move_cost,passable`.
-- Lines starting with `#` and blank lines are ignored.
-- Names must be unique. Costs must be integers >= 0. `passable` must be 0 or 1.
-- Any violation fails the load with a line number.
-
-## Worked examples (from the table above)
-
-| Tile terrain | Entry cost |
-| --- | --- |
-| Grassland | 1 |
-| Hills | 2 |
-| Mountain | cannot enter |
-| Unknown name | cannot enter |
+| Terrain | Cost | Passable | | Feature | Cost | Passable |
+| --- | --- | --- | --- | --- | --- | --- |
+| Grassland, Plains, Desert, Tundra, Snow | 1 | yes | | Forest | 2 | yes |
+| Hills | 2 | yes | | Jungle | 2 | yes |
+| Mountain | - | no | | Marsh | 3 | yes |
+| Coast, Ocean | 1 | embarked only | | Ice | - | no |
 
 ## Tests
 
 - `Movement_TileMoveCost_ReturnsTerrainCost`
 - `Movement_TileMoveCost_ImpassableOffMapOrUnknownIsNullopt`
-- `Tables_ParseTerrain_ReadsValues`
-- `Tables_ParseTerrain_SkipsCommentsAndBlankLines`
-- `Tables_ParseTerrain_RejectsWrongHeader`
-- `Tables_ParseTerrain_RejectsDuplicateName`
-- `Tables_ParseTerrain_RejectsBadNumbers`
+- `Features_CostReplacesFlatTerrainAndAddsOnRoughTerrain`
+- `Tables_ParseTerrain_*`
 - `Tables_LoadShippedData_ParsesAndContainsExpectedRows`
 
-## Open questions
+## Open questions (check by play)
 
-- Evidence: manual movement and terrain table sections, and the terrain, feature and global settings files; the two agree on the costs above.
-- Not modelled: rivers (crossing uses all remaining movement), roads and railroads, embarking, and ice, fallout and natural wonders.
-- A tile has one terrain here. How a feature combines with the ground under it (forest on a hill) is not modelled.
+- The cost of a forested or jungled hill (this project: 3).
+- Not modelled: fallout, natural wonders, lakes, improvements.

@@ -20,6 +20,10 @@ struct CIVSIM_API HexCoord
     bool operator<(const HexCoord& Other) const { return Q != Other.Q ? Q < Other.Q : R < Other.R; }
 };
 
+// Instantiates the neighbour list type before it is used as a return type, so every
+// translation unit agrees on how it is returned (MSVC warning C4686).
+static_assert(sizeof(std::array<HexCoord, 6>) == 6 * sizeof(HexCoord), "unexpected padding");
+
 // Number of hex steps between two coordinates.
 CIVSIM_API int32_t HexDistance(HexCoord A, HexCoord B);
 

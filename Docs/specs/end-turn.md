@@ -14,9 +14,9 @@ Ending the active player's turn: rotating the active player, advancing the turn 
 1. `Turn` starts at 1. The active player starts at `Players[0]`.
 2. Ending a turn makes the next player in `Players` order active.
 3. When the next player is `Players[0]`, a round has completed and `Turn` increases by 1.
-4. Units owned by the newly active player have `MovementRemaining` set to their type's `max_movement`.
+4. Units owned by the newly active player get full movement (the embarked allowance on water). Then each of that player's cities takes its turn ([city.md](city.md)).
 5. Units of the player whose turn just ended keep their current `MovementRemaining`. They are restored when their own turn next starts.
-6. **Fails and changes nothing** when: there are no players; the active index is out of range; or a unit of the newly active player has a type not in the unit table.
+6. **Fails and changes nothing** when: there are no players; the active index is out of range; a unit of the newly active player has a type not in the unit table; or one of their cities is building an unknown item.
 
 ## Data table: worked example (two players, Alice = 1, Bob = 2)
 

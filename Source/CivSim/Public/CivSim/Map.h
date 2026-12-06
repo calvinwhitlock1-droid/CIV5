@@ -14,7 +14,11 @@ namespace CivSim {
 
 struct CIVSIM_API Tile
 {
-    std::string Terrain; // key into RuleTables::Terrain
+    std::string Terrain;      // key into RuleTables::Terrain
+    std::string Feature = {}; // key into RuleTables::Features; empty for none
+    uint8_t RiverEdges = 0;   // bit i: a river runs along the side shared with neighbour i
+    bool bRoad = false;
+    int32_t OwnerCity = 0;    // id of the city whose territory this is; 0 for none
 };
 
 class CIVSIM_API HexMap
@@ -35,6 +39,16 @@ public:
 
     // Returns false (and changes nothing) when Coord is outside the map.
     bool SetTerrain(HexCoord Coord, const std::string& Terrain);
+    bool SetFeature(HexCoord Coord, const std::string& Feature);
+    bool SetRoad(HexCoord Coord, bool bRoad);
+
+    // Adds or removes a river on the side of Coord facing neighbour Direction (0-5, the
+    // HexNeighbors order), and records it on the neighbour too when that tile is on the map.
+    // Returns false when Coord is outside the map or Direction is invalid.
+    bool SetRiver(HexCoord Coord, int32_t Direction, bool bRiver = true);
+
+    // True when A and B are neighbours with a river along their shared side.
+    bool HasRiverBetween(HexCoord A, HexCoord B) const;
 
 private:
     int32_t Width = 0;

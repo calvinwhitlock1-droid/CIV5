@@ -40,7 +40,7 @@ std::vector<std::string> SplitCsv(const std::string& Line)
     return Fields;
 }
 
-bool ParseNonNegativeInt(const std::string& Text, int32_t& Out)
+bool ParseInt(const std::string& Text, int32_t& Out)
 {
     if (Text.empty())
     {
@@ -48,7 +48,7 @@ bool ParseNonNegativeInt(const std::string& Text, int32_t& Out)
     }
     char* End = nullptr;
     const long Value = std::strtol(Text.c_str(), &End, 10);
-    if (*End != '\0' || Value < 0 || Value > 1000000)
+    if (*End != '\0' || Value < -1000000 || Value > 1000000)
     {
         return false;
     }
@@ -114,6 +114,51 @@ bool ReadFileText(const std::string& Path, std::string& OutText)
     return true;
 }
 
+// Reads a table whose first column is a name and whose other columns are integers.
+// Fill returns false when a value is out of range for its column.
+template <typename Rule, typename FillFn>
+bool ParseNamedTable(const std::string& CsvText, const std::vector<std::string>& Header, std::map<std::string, Rule>& Out,
+    FillFn Fill, std::string& OutError)
+{
+    std::vector<Row> Rows;
+    if (!ReadRows(CsvText, Header, Rows, OutError))
+    {
+        return false;
+    }
+
+    for (const Row& R : Rows)
+    {
+        std::vector<int32_t> V;
+        for (size_t i = 1; i < R.Fields.size(); ++i)
+        {
+            int32_t Value = 0;
+            if (!ParseInt(R.Fields[i], Value))
+            {
+                OutError = "line " + std::to_string(R.Line) + ": '" + Header[i] + "' is not a number";
+                return false;
+            }
+            V.push_back(Value);
+        }
+        Rule NewRule{};
+        if (!Fill(V, NewRule))
+        {
+            OutError = "line " + std::to_string(R.Line) + ": a value is out of range";
+            return false;
+        }
+        if (!Out.emplace(R.Fields[0], NewRule).second)
+        {
+            OutError = "line " + std::to_string(R.Line) + ": duplicate name '" + R.Fields[0] + "'";
+            return false;
+        }
+    }
+    return true;
+}
+
+bool IsFlag(int32_t V)
+{
+    return V == 0 || V == 1;
+}
+
 } // namespace
 
 const TerrainRule* RuleTables::FindTerrain(const std::string& Name) const
@@ -128,56 +173,130 @@ const UnitTypeRule* RuleTables::FindUnitType(const std::string& Name) const
     return It == UnitTypes.end() ? nullptr : &It->second;
 }
 
+const FeatureRule* RuleTables::FindFeature(const std::string& Name) const
+{
+    const auto It = Features.find(Name);
+    return It == Features.end() ? nullptr : &It->second;
+}
+
+const BuildingRule* RuleTables::FindBuilding(const std::string& Name) const
+{
+    const auto It = Buildings.find(Name);
+    return It == Buildings.end() ? nullptr : &It->second;
+}
+
 bool ParseTerrainTable(const std::string& CsvText, RuleTables& InOutTables, std::string& OutError)
 {
-    std::vector<Row> Rows;
-    if (!ReadRows(CsvText, {"name", "move_cost", "passable"}, Rows, OutError))
-    {
-        return false;
-    }
-
-    for (const Row& R : Rows)
-    {
-        TerrainRule Rule;
-        int32_t Passable = 0;
-        if (!ParseNonNegativeInt(R.Fields[1], Rule.MoveCost) || !ParseNonNegativeInt(R.Fields[2], Passable) || Passable > 1)
+    return ParseNamedTable(CsvText,
+        {"name", "move_cost", "passable", "water", "food", "production", "gold", "influence_cost"},
+        InOutTables.Terrain,
+        [](const std::vector<int32_t>& V, TerrainRule& R)
         {
-            OutError = "line " + std::to_string(R.Line) + ": move_cost must be >= 0 and passable must be 0 or 1";
-            return false;
-        }
-        Rule.bPassable = Passable == 1;
+            R = TerrainRule{V[0], V[1] == 1, V[2], V[3], V[4], V[5], V[6]};
+            return V[0] >= 0 && IsFlag(V[1]) && V[2] >= LandTerrain && V[2] <= DeepWater;
+        },
+        OutError);
+}
 
-        if (!InOutTables.Terrain.emplace(R.Fields[0], Rule).second)
+bool ParseFeatureTable(const std::string& CsvText, RuleTables& InOutTables, std::string& OutError)
+{
+    return ParseNamedTable(CsvText,
+        {"name", "move_cost", "passable", "food", "production", "gold", "replaces_yields", "influence_cost"},
+        InOutTables.Features,
+        [](const std::vector<int32_t>& V, FeatureRule& R)
         {
-            OutError = "line " + std::to_string(R.Line) + ": duplicate terrain '" + R.Fields[0] + "'";
-            return false;
-        }
-    }
-    return true;
+            R = FeatureRule{V[0], V[1] == 1, V[2], V[3], V[4], V[5] == 1, V[6]};
+            return V[0] >= 0 && IsFlag(V[1]) && IsFlag(V[5]);
+        },
+        OutError);
 }
 
 bool ParseUnitTypeTable(const std::string& CsvText, RuleTables& InOutTables, std::string& OutError)
 {
-    std::vector<Row> Rows;
-    if (!ReadRows(CsvText, {"name", "max_movement", "ignores_terrain_cost"}, Rows, OutError))
+    return ParseNamedTable(CsvText,
+        {"name", "max_movement", "ignores_terrain_cost", "combat", "cost", "min_city_size", "food_builds", "founds_city"},
+        InOutTables.UnitTypes,
+        [](const std::vector<int32_t>& V, UnitTypeRule& R)
+        {
+            R = UnitTypeRule{V[0], V[1] == 1, V[2] == 1, V[3], V[4], V[5] == 1, V[6] == 1};
+            return V[0] >= 0 && IsFlag(V[1]) && IsFlag(V[2]) && V[3] >= 0 && V[4] >= 0 && IsFlag(V[5]) && IsFlag(V[6]);
+        },
+        OutError);
+}
+
+bool ParseBuildingTable(const std::string& CsvText, RuleTables& InOutTables, std::string& OutError)
+{
+    return ParseNamedTable(CsvText,
+        {"name", "cost", "food", "production", "gold", "culture", "capital_only"},
+        InOutTables.Buildings,
+        [](const std::vector<int32_t>& V, BuildingRule& R)
+        {
+            R = BuildingRule{V[0], V[1], V[2], V[3], V[4], V[5] == 1};
+            return V[0] >= 0 && IsFlag(V[5]);
+        },
+        OutError);
+}
+
+bool ParseConstantsTable(const std::string& CsvText, RuleTables& InOutTables, std::string& OutError)
+{
+    RuleConstants& C = InOutTables.Constants;
+    const std::map<std::string, int32_t*> Fields = {
+        {"road_move_cost", &C.RoadMoveCost},
+        {"road_move_cost_fast", &C.RoadMoveCostFast},
+        {"embarked_movement", &C.EmbarkedMovement},
+        {"min_city_range", &C.MinCityRange},
+        {"initial_city_radius", &C.InitialCityRadius},
+        {"initial_population", &C.InitialPopulation},
+        {"city_work_radius", &C.CityWorkRadius},
+        {"food_per_population", &C.FoodPerPopulation},
+        {"growth_base", &C.GrowthBase},
+        {"growth_multiplier", &C.GrowthMultiplier},
+        {"growth_exponent_percent", &C.GrowthExponentPercent},
+        {"center_min_food", &C.CenterMinFood},
+        {"center_min_production", &C.CenterMinProduction},
+        {"unemployed_production", &C.UnemployedProduction},
+        {"river_gold", &C.RiverGold},
+        {"culture_first_plot_cost", &C.CultureFirstPlotCost},
+        {"culture_plot_multiplier", &C.CulturePlotMultiplier},
+        {"culture_plot_exponent_percent", &C.CulturePlotExponentPercent},
+        {"culture_plot_rounding", &C.CulturePlotRounding},
+        {"max_acquire_distance", &C.MaxAcquireDistance},
+        {"max_buy_distance", &C.MaxBuyDistance},
+        {"buy_plot_base_cost", &C.BuyPlotBaseCost},
+        {"buy_plot_cost_per_purchase", &C.BuyPlotCostPerPurchase},
+        {"buy_plot_rounding", &C.BuyPlotRounding},
+        {"influence_terrain_weight", &C.InfluenceTerrainWeight},
+        {"influence_distance_weight", &C.InfluenceDistanceWeight},
+        {"influence_water_cost", &C.InfluenceWaterCost},
+        {"influence_yield_bonus", &C.InfluenceYieldBonus},
+    };
+
+    std::map<std::string, int32_t> Values;
+    if (!ParseNamedTable(CsvText, {"name", "value"}, Values,
+            [](const std::vector<int32_t>& V, int32_t& R)
+            {
+                R = V[0];
+                return V[0] >= 0;
+            },
+            OutError))
     {
         return false;
     }
-
-    for (const Row& R : Rows)
+    for (const auto& [Name, Value] : Values)
     {
-        UnitTypeRule Rule;
-        int32_t Ignores = 0;
-        if (!ParseNonNegativeInt(R.Fields[1], Rule.MaxMovement) || !ParseNonNegativeInt(R.Fields[2], Ignores) || Ignores > 1)
+        const auto It = Fields.find(Name);
+        if (It == Fields.end())
         {
-            OutError = "line " + std::to_string(R.Line) + ": max_movement must be >= 0 and ignores_terrain_cost must be 0 or 1";
+            OutError = "unknown rule '" + Name + "'";
             return false;
         }
-        Rule.bIgnoresTerrainCost = Ignores == 1;
-
-        if (!InOutTables.UnitTypes.emplace(R.Fields[0], Rule).second)
+        *It->second = Value;
+    }
+    for (const auto& Field : Fields)
+    {
+        if (Values.find(Field.first) == Values.end())
         {
-            OutError = "line " + std::to_string(R.Line) + ": duplicate unit type '" + R.Fields[0] + "'";
+            OutError = "missing rule '" + Field.first + "'";
             return false;
         }
     }
@@ -190,27 +309,27 @@ bool LoadRuleTables(const std::string& DataDir, RuleTables& OutTables, std::stri
     const bool bHasSeparator = !DataDir.empty() && (DataDir.back() == '/' || DataDir.back() == '\\');
     const std::string Prefix = bHasSeparator ? DataDir : DataDir + "/";
 
-    std::string Text;
-    if (!ReadFileText(Prefix + "terrain_costs.csv", Text))
+    using ParseFn = bool (*)(const std::string&, RuleTables&, std::string&);
+    const std::pair<const char*, ParseFn> Files[] = {
+        {"terrain_costs.csv", &ParseTerrainTable},
+        {"features.csv", &ParseFeatureTable},
+        {"unit_types.csv", &ParseUnitTypeTable},
+        {"buildings.csv", &ParseBuildingTable},
+        {"rules.csv", &ParseConstantsTable},
+    };
+    for (const auto& [File, Parse] : Files)
     {
-        OutError = "cannot read " + Prefix + "terrain_costs.csv";
-        return false;
-    }
-    if (!ParseTerrainTable(Text, OutTables, OutError))
-    {
-        OutError = "terrain_costs.csv: " + OutError;
-        return false;
-    }
-
-    if (!ReadFileText(Prefix + "unit_types.csv", Text))
-    {
-        OutError = "cannot read " + Prefix + "unit_types.csv";
-        return false;
-    }
-    if (!ParseUnitTypeTable(Text, OutTables, OutError))
-    {
-        OutError = "unit_types.csv: " + OutError;
-        return false;
+        std::string Text;
+        if (!ReadFileText(Prefix + File, Text))
+        {
+            OutError = "cannot read " + Prefix + File;
+            return false;
+        }
+        if (!Parse(Text, OutTables, OutError))
+        {
+            OutError = std::string(File) + ": " + OutError;
+            return false;
+        }
     }
     return true;
 }

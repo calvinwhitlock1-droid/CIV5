@@ -6,7 +6,7 @@
 
 ## Scope
 
-A tile holds one piece of data: its terrain name. Terrain names are keys into the terrain table in [terrain-move-cost.md](terrain-move-cost.md). The map is a rectangle of tiles.
+A tile holds its terrain name, an optional feature name, which of its six sides carry a river, whether it has a road, and which city owns it. Names are keys into the tables in [terrain-move-cost.md](terrain-move-cost.md). The map is a rectangle of tiles.
 
 ## Rules
 

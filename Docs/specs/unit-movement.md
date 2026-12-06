@@ -12,8 +12,8 @@ Unit types and their movement allowance; spawning a unit; moving a unit along it
 ## Rules
 
 1. A unit has an `Id`, an `Owner` (player id), a `Type` (key into the unit table), a `Position`, and `MovementRemaining` (MP left this turn).
-2. A newly spawned unit has `MovementRemaining` equal to its type's `max_movement`.
-3. **Spawning fails** (no unit is created) when: the type is unknown; the owner is not a player; the tile is off the map; its terrain is unknown or impassable; or the tile is occupied.
+2. A newly spawned unit has full movement: its type's `max_movement`, or the embarked allowance on water ([embarking.md](embarking.md)). Movement is stored in sixtieths of a point.
+3. **Spawning fails** (no unit is created) when: the type is unknown; the owner is not a player; the player's units cannot be on the tile; or the unit could not stop there ([stacking.md](stacking.md)).
 4. **Moving** a unit to a destination:
    - succeeds only if the destination is a reachable tile for that unit ([reachable-tiles.md](reachable-tiles.md));
    - moves the unit to the destination;
@@ -24,18 +24,18 @@ Unit types and their movement allowance; spawning a unit; moving a unit along it
 
 ## Data table: `unit_types.csv`
 
-| name | max_movement | ignores_terrain_cost | Notes |
-| --- | --- | --- | --- |
-| Warrior | 2 | 0 | |
-| Scout | 2 | 1 | |
-| Settler | 2 | 0 | |
+| name | max_movement | ignores_terrain_cost | combat | cost | min_city_size | food_builds | founds_city |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Warrior | 2 | 0 | 1 | 40 | 0 | 0 | 0 |
+| Scout | 2 | 1 | 1 | 25 | 0 | 0 | 0 |
+| Settler | 2 | 0 | 0 | 106 | 2 | 1 | 1 |
+| Worker | 2 | 0 | 0 | 70 | 0 | 0 | 0 |
 
 ## Table format
 
-- Header must be exactly `name,max_movement,ignores_terrain_cost`.
-- Lines starting with `#` and blank lines are ignored.
-- Names must be unique. `max_movement` must be an integer >= 0. `ignores_terrain_cost` must be 0 or 1.
-- Any violation fails the load with a line number.
+- The header must match the columns above.
+- Lines starting with `#` and blank lines are ignored. Names must be unique.
+- Flags must be 0 or 1; other numbers must not be negative. Any violation fails the load with a line number.
 
 ## Worked example
 

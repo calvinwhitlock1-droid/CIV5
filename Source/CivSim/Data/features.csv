@@ -1,0 +1,8 @@
+# Terrain features. Specs: Docs/specs/terrain-move-cost.md and Docs/specs/city.md
+# move_cost: replaces the flat part of the terrain's cost
+# replaces_yields: 1 = these yields are used instead of the terrain's, 0 = added to them
+name,move_cost,passable,food,production,gold,replaces_yields,influence_cost
+Forest,2,1,1,1,0,1,1
+Jungle,2,1,1,-1,0,0,1
+Marsh,3,1,-1,0,0,0,1
+Ice,0,0,0,0,0,0,3

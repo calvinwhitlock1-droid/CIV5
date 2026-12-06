@@ -7,6 +7,60 @@
 
 namespace CivSim {
 
+namespace {
+
+// True when an enemy military unit that is on land stands next to both tiles.
+bool CrossesZoneOfControl(const RuleTables& Rules, const GameState& State, PlayerId Owner, HexCoord From, HexCoord To)
+{
+    for (const Unit& U : State.Units)
+    {
+        if (U.Owner == Owner || HexDistance(U.Position, From) != 1 || HexDistance(U.Position, To) != 1)
+        {
+            continue;
+        }
+        const UnitTypeRule* Type = Rules.FindUnitType(U.Type);
+        if (Type && Type->bCombat && !IsWater(Rules, State.Map, U.Position))
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+// Movement, in sixtieths, for one step between neighbouring tiles the mover may enter.
+// All is returned for steps that use everything the mover has left.
+int32_t StepCost(const RuleTables& Rules, const GameState& State, const Unit& Mover, HexCoord From, HexCoord To, int32_t All)
+{
+    if (IsWater(Rules, State.Map, From) != IsWater(Rules, State.Map, To)       // embarking or disembarking
+        || CrossesZoneOfControl(Rules, State, Mover.Owner, From, To))
+    {
+        return All;
+    }
+
+    const Player* Owner = State.FindPlayer(Mover.Owner);
+    const Tile* Origin = State.Map.TileAt(From);
+    const Tile* Target = State.Map.TileAt(To);
+    const City* Territory = State.FindCity(Target->OwnerCity);
+    const bool bRoad = Origin && Origin->bRoad && Target->bRoad && (!Territory || Territory->Owner == Mover.Owner);
+
+    if (State.Map.HasRiverBetween(From, To) && !(bRoad && Owner && Owner->bBridgesRivers))
+    {
+        return All;
+    }
+    if (bRoad)
+    {
+        return Owner && Owner->bFasterRoads ? Rules.Constants.RoadMoveCostFast : Rules.Constants.RoadMoveCost;
+    }
+    const UnitTypeRule* Type = Rules.FindUnitType(Mover.Type);
+    if (Type && Type->bIgnoresTerrainCost)
+    {
+        return MovePoint;
+    }
+    return *TileMoveCost(Rules, State.Map, To) * MovePoint;
+}
+
+} // namespace
+
 std::optional<int32_t> TileMoveCost(const RuleTables& Rules, const HexMap& Map, HexCoord Coord)
 {
     const Tile* T = Map.TileAt(Coord);
@@ -20,7 +74,17 @@ std::optional<int32_t> TileMoveCost(const RuleTables& Rules, const HexMap& Map, 
     {
         return std::nullopt;
     }
-    return Terrain->MoveCost;
+    if (T->Feature.empty())
+    {
+        return Terrain->MoveCost;
+    }
+    const FeatureRule* Feature = Rules.FindFeature(T->Feature);
+    if (!Feature || !Feature->bPassable)
+    {
+        return std::nullopt;
+    }
+    // The feature sets the cost; rough terrain under it still adds its extra points.
+    return Feature->MoveCost + std::max(Terrain->MoveCost - 1, 0);
 }
 
 std::map<HexCoord, int32_t> ComputeMovementCosts(const RuleTables& Rules, const GameState& State, UnitId MoverId)
@@ -32,8 +96,6 @@ std::map<HexCoord, int32_t> ComputeMovementCosts(const RuleTables& Rules, const 
         return Best;
     }
 
-    const UnitTypeRule* Type = Rules.FindUnitType(Mover->Type);
-    const bool bFlatCost = Type && Type->bIgnoresTerrainCost;
     const int32_t Budget = Mover->MovementRemaining;
 
     // Dijkstra over (points spent, tile). Costs are non-negative integers.
@@ -60,19 +122,13 @@ std::map<HexCoord, int32_t> ComputeMovementCosts(const RuleTables& Rules, const 
 
         for (const HexCoord Next : HexNeighbors(At))
         {
-            const std::optional<int32_t> Step = TileMoveCost(Rules, State.Map, Next);
-            if (!Step)
+            if (!CanEnterTile(Rules, State, Mover->Owner, Next) || IsEnemyTile(State, Mover->Owner, Next))
             {
                 continue;
             }
 
-            if (const Unit* Occupant = UnitAt(State, Next, MoverId); Occupant && Occupant->Owner != Mover->Owner)
-            {
-                continue; // enemy units block the tile
-            }
-
-            // Any points left are enough to enter; the move then spends no more than what was left.
-            const int32_t NewCost = std::min(CostSoFar + (bFlatCost ? 1 : *Step), Budget);
+            // Any movement left is enough to enter; the step then spends no more than what was left.
+            const int32_t NewCost = std::min(CostSoFar + StepCost(Rules, State, *Mover, At, Next, Budget), Budget);
 
             const auto It = Best.find(Next);
             if (It == Best.end() || NewCost < It->second)
@@ -88,10 +144,11 @@ std::map<HexCoord, int32_t> ComputeMovementCosts(const RuleTables& Rules, const 
 std::vector<HexCoord> ReachableTiles(const RuleTables& Rules, const GameState& State, UnitId MoverId)
 {
     std::vector<HexCoord> Result;
+    const Unit* Mover = State.FindUnit(MoverId);
     for (const auto& [Coord, Cost] : ComputeMovementCosts(Rules, State, MoverId))
     {
         (void)Cost;
-        if (!UnitAt(State, Coord, MoverId))
+        if (Coord == Mover->Position || CanEndOn(Rules, State, Mover->Owner, Mover->Type, Coord, MoverId))
         {
             Result.push_back(Coord);
         }
@@ -109,7 +166,7 @@ bool TryMoveUnit(const RuleTables& Rules, GameState& State, UnitId MoverId, HexC
 
     const std::map<HexCoord, int32_t> Costs = ComputeMovementCosts(Rules, State, MoverId);
     const auto It = Costs.find(Destination);
-    if (It == Costs.end() || UnitAt(State, Destination, MoverId))
+    if (It == Costs.end() || !CanEndOn(Rules, State, Mover->Owner, Mover->Type, Destination, MoverId))
     {
         return false;
     }
