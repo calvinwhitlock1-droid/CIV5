@@ -18,6 +18,7 @@ struct FCivViewGame;
 namespace CivSim
 {
 	struct CityTurnResult;
+	struct AiTurnReport;
 }
 
 // A unit placed on the board when play starts.
@@ -26,7 +27,7 @@ struct FCivViewStartUnit
 {
 	GENERATED_BODY()
 
-	// Player id: 1 or 2.
+	// Player id, from 1.
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Play")
 	int32 Player = 1;
 
@@ -40,9 +41,9 @@ struct FCivViewStartUnit
 };
 
 // Draws a CivSim demo game in the level: terrain, forests, rivers, roads, cities,
-// borders and units. In the editor it shows a demo with many units; in play two players
-// take turns with a few units each, selected and moved by clicking. Enter or the on-screen
-// button ends the turn; one player can be a placeholder AI that only passes.
+// borders and units. In the editor it shows a demo with many units; in play up to 64
+// players take turns, each human or computer. Humans select and move units by clicking;
+// Enter or the on-screen button ends their turn.
 // Everything of one kind and colour shares an instanced mesh, so the board costs a handful of draw
 // calls however large it is. Components are created once in the constructor;
 // OnConstruction only changes their instances, so placing and moving the actor in
@@ -60,7 +61,8 @@ public:
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 	// What the human's left click on the tile at axial (Q, R) does. One of the active player's
-	// units there is selected; clicking it again selects their city under it, or nothing.
+	// units there is selected; clicking again selects the next one there, then their city
+	// under them, or nothing.
 	// Their empty city is selected unless the selected unit can move there. Otherwise the
 	// selected unit attacks the enemy there or moves there.
 	UFUNCTION(BlueprintCallable, Category = "Play")
@@ -76,13 +78,22 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Play")
 	bool AttackUnit(int32 UnitId, int32 Q, int32 R);
 
+	// A settler of the player whose turn it is founds a city on its tile. Returns false, logs
+	// why and changes nothing when the rules do not allow it.
+	UFUNCTION(BlueprintCallable, Category = "Play")
+	bool FoundCity(int32 UnitId);
+
 	// The human ends their turn. Refused while the AI is playing.
 	UFUNCTION(BlueprintCallable, Category = "Play")
 	void EndTurn();
 
-	// The placeholder AI's whole turn. Runs by itself shortly after its turn starts.
+	// The active computer player's whole turn. Runs by itself after its turn starts.
 	UFUNCTION(BlueprintCallable, Category = "Play")
 	void RunAiTurn();
+
+	// Testing aid: plays whole rounds at once, with humans passing, and logs checks and timings.
+	UFUNCTION(BlueprintCallable, Category = "Debug")
+	void SimulateRounds(int32 Rounds);
 
 	// Changes what a city of the player whose turn it is builds, to the next of BuildChoices.
 	// Stored production is discarded. Returns false, logs why and changes nothing otherwise.
@@ -109,16 +120,30 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Play")
 	TArray<FCivViewStartUnit> StartUnits;
 
-	// What the B key switches a city between; an empty name builds nothing. Cities start on
-	// the first.
+	// What the B key switches a city between, skipping what the city cannot build; an empty
+	// name builds nothing. Cities start on the first.
 	UPROPERTY(EditAnywhere, Category = "Play")
 	TArray<FString> BuildChoices;
 
-	// Player id controlled by the placeholder AI; 0 lets the human play both.
-	UPROPERTY(EditAnywhere, Category = "Play")
-	int32 AiPlayer = 2;
+	// Number of players. With 2 the hand-made scenario (StartUnits, two cities) is used;
+	// other counts get generated starts on a larger map. -CivPlayers= overrides it.
+	UPROPERTY(EditAnywhere, Category = "Play", meta = (ClampMin = "1", ClampMax = "64"))
+	int32 PlayerCount = 2;
 
-	// Pause before the AI ends its turn.
+	// Ids of the players controlled by people; all others are computer players.
+	// -CivHumans=1,2 overrides it.
+	UPROPERTY(EditAnywhere, Category = "Play")
+	TArray<int32> HumanPlayers;
+
+	// Seed of the computer players' random choices.
+	UPROPERTY(EditAnywhere, Category = "Play")
+	int32 AiSeed = 1;
+
+	// Distance between generated starting cities.
+	UPROPERTY(EditAnywhere, Category = "Board", meta = (ClampMin = "5", ClampMax = "50"))
+	int32 StartSpacing = 8;
+
+	// Pause after a human's turn before the computer players act.
 	UPROPERTY(EditAnywhere, Category = "Play", meta = (ClampMin = "0.1"))
 	float AiTurnSeconds = 1.5f;
 
@@ -146,6 +171,8 @@ private:
 	static constexpr float TileTop = 10.0f;
 
 	void RebuildBoard();
+	void ReadCommandLine();
+	void SpawnStartUnits();
 	// Creates a fresh game from the rule tables; demo units are for the editor view only.
 	bool LoadGame(bool bDemoUnits);
 	void DrawGame();
@@ -168,19 +195,26 @@ private:
 	void StartCityBuilds();
 	void CycleSelectedCityBuild();
 	void SelectCity(int32 CityId);
+	void FoundWithSelectedUnit();
 
 	// Selection panel (CivViewBoardPanel.cpp).
 	FText SelectionText() const;
 	EVisibility BuildButtonVisibility() const;
 	FReply OnBuildClicked();
+	EVisibility FoundButtonVisibility() const;
+	FReply OnFoundClicked();
 	void ReportCityTurns(const std::vector<CivSim::CityTurnResult>& Results);
 
 	// Turn flow and the turn panel (CivViewBoardTurns.cpp).
 	bool IsAiTurn() const;
 	FString PlayerLabel(int32 PlayerId) const;
 	FText TurnText() const;
-	void BeginTurn();
-	void AdvanceTurn();
+	void BeginTurn(bool bAfterHuman = true);
+	bool AdvanceTurn();
+
+	// Computer players (CivViewBoardAi.cpp).
+	CivSim::AiTurnReport PlayAiPlayer();
+	int32 AiActionLimit = -1; // -CivAiActions= overrides the action cap; -1 keeps it
 	void ShowTurnPanel();
 	FReply OnEndTurnClicked();
 

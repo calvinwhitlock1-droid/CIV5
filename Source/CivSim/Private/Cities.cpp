@@ -129,40 +129,71 @@ Yields TileYields(const RuleTables& Rules, const HexMap& Map, HexCoord Coord)
     return Result;
 }
 
-CityId FoundCity(const RuleTables& Rules, GameState& State, UnitId SettlerId, std::string& OutError)
+std::string CitySiteRefusal(const RuleTables& Rules, const GameState& State, PlayerId Owner, HexCoord Coord)
+{
+    const Tile* T = State.Map.TileAt(Coord);
+    if (!T || IsWater(Rules, State.Map, Coord))
+    {
+        return "cities can only be founded on land";
+    }
+    for (const City& C : State.Cities)
+    {
+        if (C.Position == Coord)
+        {
+            return "there is already a city here";
+        }
+    }
+    for (const City& C : State.Cities)
+    {
+        if (HexDistance(C.Position, Coord) <= Rules.Constants.MinCityRange)
+        {
+            return "too close to another city";
+        }
+    }
+    if (T->OwnerCity != NoCity && !OwnedBy(State, *T, Owner))
+    {
+        return "inside another player's territory";
+    }
+    return "";
+}
+
+std::string FoundCityRefusal(const RuleTables& Rules, const GameState& State, UnitId SettlerId)
 {
     const Unit* Settler = State.FindUnit(SettlerId);
     const UnitTypeRule* Type = Settler ? Rules.FindUnitType(Settler->Type) : nullptr;
     if (!Type || !Type->bFoundsCities)
     {
-        OutError = "this unit cannot found a city";
-        return NoCity;
+        return "this unit cannot found a city";
     }
     if (Settler->MovementRemaining <= 0)
     {
-        OutError = "no movement left";
+        return "no movement left";
+    }
+    return CitySiteRefusal(Rules, State, Settler->Owner, Settler->Position);
+}
+
+CityId TryFoundCity(const RuleTables& Rules, GameState& State, UnitId SettlerId, std::string& OutError)
+{
+    const Unit* Settler = State.FindUnit(SettlerId);
+    if (Settler && (State.ActivePlayerIndex >= State.Players.size()
+            || State.Players[State.ActivePlayerIndex].Id != Settler->Owner))
+    {
+        OutError = "it is not that unit's player's turn";
         return NoCity;
     }
+    return FoundCity(Rules, State, SettlerId, OutError);
+}
+
+CityId FoundCity(const RuleTables& Rules, GameState& State, UnitId SettlerId, std::string& OutError)
+{
+    OutError = FoundCityRefusal(Rules, State, SettlerId);
+    if (!OutError.empty())
+    {
+        return NoCity;
+    }
+    const Unit* Settler = State.FindUnit(SettlerId);
     const HexCoord At = Settler->Position;
     const PlayerId Owner = Settler->Owner;
-    if (!State.Map.TileAt(At) || IsWater(Rules, State.Map, At))
-    {
-        OutError = "cities can only be founded on land";
-        return NoCity;
-    }
-    for (const City& C : State.Cities)
-    {
-        if (HexDistance(C.Position, At) <= Rules.Constants.MinCityRange)
-        {
-            OutError = "too close to another city";
-            return NoCity;
-        }
-    }
-    if (State.Map.TileAt(At)->OwnerCity != NoCity && !OwnedBy(State, *State.Map.TileAt(At), Owner))
-    {
-        OutError = "inside another player's territory";
-        return NoCity;
-    }
 
     City NewCity;
     NewCity.Owner = Owner;
@@ -263,7 +294,7 @@ Yields CityYields(const RuleTables& Rules, const GameState& State, CityId Id)
         return {};
     }
     Yields Total = TileYields(Rules, State.Map, C->Position);
-    Total.Food = std::max(Total.Food, Rules.Constants.CenterMinFood);
+    Total.Food = std::max(Total.Food, Rules.Constants.CenterMinFood) + Rules.Constants.CityFlatFood;
     Total.Production = std::max(Total.Production, Rules.Constants.CenterMinProduction);
 
     const std::vector<HexCoord> Worked = WorkedTiles(Rules, State, Id);
@@ -468,6 +499,7 @@ CityTurnResult ProcessCityTurn(const RuleTables& Rules, GameState& State, CityId
     {
         ++C->Population;
         C->Food = 0;
+        Result.bGrew = true;
     }
     else if (C->Food < 0)
     {

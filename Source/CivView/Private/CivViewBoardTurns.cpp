@@ -22,14 +22,14 @@ using CivView::Report;
 
 bool ACivViewBoardActor::IsAiTurn() const
 {
-	return Game && Game->State.Players[Game->State.ActivePlayerIndex].Id == AiPlayer;
+	return Game && Game->State.Players[Game->State.ActivePlayerIndex].bAi;
 }
 
 FString ACivViewBoardActor::PlayerLabel(int32 PlayerId) const
 {
 	const CivSim::Player* Player = Game ? Game->State.FindPlayer(PlayerId) : nullptr;
 	return FString::Printf(TEXT("%s (%s)"), Player ? UTF8_TO_TCHAR(Player->Name.c_str()) : TEXT("?"),
-		PlayerId == AiPlayer ? TEXT("AI") : TEXT("human"));
+		Player && Player->bAi ? TEXT("AI") : TEXT("human"));
 }
 
 FText ACivViewBoardActor::TurnText() const
@@ -42,31 +42,42 @@ FText ACivViewBoardActor::TurnText() const
 		*PlayerLabel(Game->State.Players[Game->State.ActivePlayerIndex].Id)));
 }
 
-void ACivViewBoardActor::BeginTurn()
+void ACivViewBoardActor::BeginTurn(bool bAfterHuman)
 {
-	Report(TurnText().ToString());
-	if (IsAiTurn())
+	if (!IsAiTurn())
 	{
-		// A short pause so the change of player can be seen.
-		GetWorld()->GetTimerManager().SetTimer(AiTimer, this, &ACivViewBoardActor::RunAiTurn, FMath::Max(AiTurnSeconds, 0.1f), false);
+		Report(TurnText().ToString());
+		return;
 	}
+	UE_LOG(LogCivView, Log, TEXT("%s"), *TurnText().ToString()); // too many to show on screen
+	// A pause after a human so the change can be seen; between computers, the next frame,
+	// so one runs per frame and none holds up the game.
+	GetWorld()->GetTimerManager().SetTimer(AiTimer, this, &ACivViewBoardActor::RunAiTurn,
+		bAfterHuman ? FMath::Max(AiTurnSeconds, 0.1f) : 0.001f, false);
 }
 
-void ACivViewBoardActor::AdvanceTurn()
+bool ACivViewBoardActor::AdvanceTurn()
 {
 	GetWorld()->GetTimerManager().ClearTimer(AiTimer);
+	const bool bWasHuman = !IsAiTurn();
+	const int32 Round = Game->State.Turn;
 	std::string Error;
 	std::vector<CivSim::CityTurnResult> Cities;
 	if (!CivSim::EndTurn(Game->Rules, Game->State, Error, &Cities))
 	{
 		Report(FString::Printf(TEXT("Cannot end the turn: %s"), UTF8_TO_TCHAR(Error.c_str())), true);
-		return;
+		return false;
 	}
 	Game->Selected = CivSim::NoUnit;
 	Game->SelectedCity = CivSim::NoCity;
-	BeginTurn();
+	BeginTurn(bWasHuman);
 	ReportCityTurns(Cities);
-	DrawGame();
+	// Redrawing between every two computers would cost more than their turns.
+	if (!IsAiTurn() || Game->State.Turn != Round)
+	{
+		DrawGame();
+	}
+	return true;
 }
 
 void ACivViewBoardActor::EndTurn()
@@ -77,20 +88,9 @@ void ACivViewBoardActor::EndTurn()
 	}
 	if (IsAiTurn())
 	{
-		Report(FString::Printf(TEXT("Cannot end the turn: %s is playing"), *PlayerLabel(AiPlayer)), true);
+		Report(FString::Printf(TEXT("Cannot end the turn: %s is playing"), *PlayerLabel(Game->State.Players[Game->State.ActivePlayerIndex].Id)), true);
 		return;
 	}
-	AdvanceTurn();
-}
-
-void ACivViewBoardActor::RunAiTurn()
-{
-	if (!IsAiTurn())
-	{
-		return;
-	}
-	// Placeholder: the AI makes no decisions yet.
-	Report(FString::Printf(TEXT("%s does nothing and ends its turn"), *PlayerLabel(AiPlayer)));
 	AdvanceTurn();
 }
 
@@ -142,6 +142,16 @@ void ACivViewBoardActor::ShowTurnPanel()
 					.OnClicked_UObject(this, &ACivViewBoardActor::OnBuildClicked)
 					[
 						SNew(STextBlock).Text(FText::FromString(TEXT("Change build (B)")))
+					]
+				]
+				+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 8.0f, 0.0f, 0.0f)
+				[
+					SNew(SButton)
+					.IsFocusable(false)
+					.Visibility_UObject(this, &ACivViewBoardActor::FoundButtonVisibility)
+					.OnClicked_UObject(this, &ACivViewBoardActor::OnFoundClicked)
+					[
+						SNew(STextBlock).Text(FText::FromString(TEXT("Found city (F)")))
 					]
 				]
 			]

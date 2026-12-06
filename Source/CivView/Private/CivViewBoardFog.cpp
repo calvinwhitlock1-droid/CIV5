@@ -15,20 +15,20 @@ int32 ACivViewBoardActor::ViewPlayer() const
 	{
 		return 0; // the editor view has no fog
 	}
-	const int32 Active = Game->State.Players[Game->State.ActivePlayerIndex].Id;
-	if (Active != AiPlayer)
+	const CivSim::Player& Active = Game->State.Players[Game->State.ActivePlayerIndex];
+	if (!Active.bAi && Active.bAlive)
 	{
-		return Active;
+		return Active.Id;
 	}
-	// While the AI plays, the screen keeps showing what the human sees.
+	// While a computer plays, the screen keeps showing what a human sees.
 	for (const CivSim::Player& Player : Game->State.Players)
 	{
-		if (Player.Id != AiPlayer)
+		if (!Player.bAi && Player.bAlive)
 		{
 			return Player.Id;
 		}
 	}
-	return Active;
+	return 0; // nobody human is playing: watch everything
 }
 
 bool ACivViewBoardActor::CanView(int32 Q, int32 R) const
@@ -67,8 +67,9 @@ void ACivViewBoardActor::LogVisibility() const
 				Enemies += FString::Printf(TEXT(" %d at (%d, %d)"), Unit.Id, Unit.Position.Q, Unit.Position.R);
 			}
 		}
-		const int32 Visible = static_cast<int32>(Player.Visible.size());
-		const int32 Explored = static_cast<int32>(Player.Explored.size());
+		const CivSim::SightCounts Sight = CivSim::CountSight(State, Player.Id);
+		const int32 Visible = Sight.Visible;
+		const int32 Explored = Sight.Explored;
 		UE_LOG(LogCivView, Log, TEXT("%s: %d visible, %d explored only, %d unseen; enemy units in sight:%s"),
 			*PlayerLabel(Player.Id), Visible, Explored - Visible, Tiles - Explored, Enemies.IsEmpty() ? TEXT(" none") : *Enemies);
 	}

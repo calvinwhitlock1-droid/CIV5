@@ -254,6 +254,7 @@ bool ParseConstantsTable(const std::string& CsvText, RuleTables& InOutTables, st
         {"growth_base", &C.GrowthBase},
         {"growth_multiplier", &C.GrowthMultiplier},
         {"growth_exponent_percent", &C.GrowthExponentPercent},
+        {"city_flat_food", &C.CityFlatFood},
         {"center_min_food", &C.CenterMinFood},
         {"center_min_production", &C.CenterMinProduction},
         {"unemployed_production", &C.UnemployedProduction},

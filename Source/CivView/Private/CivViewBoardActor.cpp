@@ -33,11 +33,15 @@ namespace
 	constexpr int32 ForestSlot = 6;
 	constexpr int32 RiverSlot = 7;
 	constexpr int32 RoadSlot = 8;
-	constexpr int32 UnitSlot = 9;  // 9, 10: owners 1 and 2
-	constexpr int32 CitySlot = 11; // 11, 12: cities and borders of owners 1 and 2
-	constexpr int32 SelectSlot = 13; // under the selected unit
-	constexpr int32 ReachSlot = 14;  // tiles it can move to
-	constexpr int32 KindCount = 15;
+	// Players share a palette, repeating after PaletteSize.
+	constexpr int32 PaletteSize = 8;
+	constexpr int32 UnitSlot = 9;                          // units, one slot per palette colour
+	constexpr int32 CitySlot = UnitSlot + PaletteSize;     // cities and borders, likewise
+	constexpr int32 SelectSlot = CitySlot + PaletteSize;   // under the selected unit
+	constexpr int32 ReachSlot = SelectSlot + 1;            // tiles it can move to
+	constexpr int32 KindCount = ReachSlot + 1;
+	// The player count of the hand-made scenario (StartUnits and its two cities).
+	constexpr int32 AuthoredPlayers = 2;
 	// Fog of war: a black tile for the unseen, and a dimmed copy of every kind for the explored.
 	constexpr int32 UnseenSlot = KindCount;
 	constexpr int32 DimOffset = KindCount + 1;
@@ -48,6 +52,18 @@ namespace
 	// Presentation only: colours per slot. Rules never read these.
 	FLinearColor SlotColor(int32 Slot)
 	{
+		static const FLinearColor Players[PaletteSize] = {
+			FLinearColor(0.10f, 0.30f, 1.00f), FLinearColor(1.00f, 0.15f, 0.15f), FLinearColor(1.00f, 0.55f, 0.00f),
+			FLinearColor(0.80f, 0.10f, 0.80f), FLinearColor(0.00f, 0.85f, 0.85f), FLinearColor(0.95f, 0.45f, 0.65f),
+			FLinearColor(0.02f, 0.02f, 0.02f), FLinearColor(0.60f, 0.90f, 0.10f)};
+		if (Slot >= UnitSlot && Slot < CitySlot)
+		{
+			return Players[Slot - UnitSlot];
+		}
+		if (Slot >= CitySlot && Slot < SelectSlot)
+		{
+			return Players[Slot - CitySlot] * 0.65f;
+		}
 		switch (Slot)
 		{
 		case 0: return FLinearColor(0.25f, 0.60f, 0.20f);  // Grassland
@@ -59,12 +75,8 @@ namespace
 		case ForestSlot: return FLinearColor(0.03f, 0.22f, 0.06f);
 		case RiverSlot: return FLinearColor(0.15f, 0.65f, 1.00f);
 		case RoadSlot: return FLinearColor(0.22f, 0.12f, 0.05f);
-		case 9: return FLinearColor(0.10f, 0.30f, 1.00f);  // owner 1 units
-		case 10: return FLinearColor(1.00f, 0.15f, 0.15f); // owner 2 units
-		case 11: return FLinearColor(0.35f, 0.15f, 0.90f); // owner 1 cities and borders
 		case SelectSlot: return FLinearColor(1.00f, 0.95f, 0.00f);
-		case ReachSlot: return FLinearColor(1.00f, 1.00f, 1.00f);
-		default: return FLinearColor(1.00f, 0.45f, 0.00f); // owner 2 cities and borders
+		default: return FLinearColor(1.00f, 1.00f, 1.00f); // reach markers
 		}
 	}
 
@@ -91,7 +103,7 @@ namespace
 
 	int32 OwnerOffset(CivSim::PlayerId Owner)
 	{
-		return Owner == 1 ? 0 : 1;
+		return (FMath::Max(Owner, 1) - 1) % PaletteSize;
 	}
 
 	// Transforms for one instanced mesh.
@@ -103,7 +115,8 @@ namespace
 	// Demo game, sized by the caller: fixed terrain with a river, a road and a sea shore,
 	// two cities, some rounds of play, then optionally a grid of units. The same arguments
 	// always give the same board. Replace with real game setup later.
-	CivSim::GameState MakeScene(const CivSim::RuleTables& Rules, int32 Width, int32 Height, int32 Rounds, bool bUnits)
+	CivSim::GameState MakeScene(const CivSim::RuleTables& Rules, int32 Width, int32 Height, int32 Rounds, bool bUnits,
+		int32 PlayerCount, int32 Spacing)
 	{
 		static const char* const Pattern[] = {
 			"Grassland", "Grassland", "Grassland", "Grassland", "Grassland",
@@ -112,7 +125,11 @@ namespace
 
 		CivSim::GameState State;
 		State.Map = CivSim::HexMap(Width, Height, "Grassland");
-		State.Players = {CivSim::Player{1, "Alice"}, CivSim::Player{2, "Bob"}};
+		for (int32 Id = 1; Id <= PlayerCount; ++Id)
+		{
+			const std::string Name = Id == 1 ? "Alice" : Id == 2 ? "Bob" : "Player " + std::to_string(Id);
+			State.Players.push_back(CivSim::Player{Id, Name});
+		}
 
 		const int32 RoadRow = Height / 2;
 		const int32 RiverColumn = Width / 2 - 1;
@@ -145,25 +162,38 @@ namespace
 			State.Map.SetRoad({Q, RoadRow}, true);
 		}
 
-		// One city per player, each building a monument so its borders spread.
-		const CivSim::HexCoord Sites[] = {{3, RoadRow}, {Width - 5, RoadRow - 2}};
+		// One city per player. The hand-made scenario places two, each building a monument so
+		// its borders spread; otherwise the sites form a grid.
+		const bool bAuthored = PlayerCount == AuthoredPlayers;
+		const int32 Columns = FMath::CeilToInt32(FMath::Sqrt(static_cast<float>(PlayerCount)));
 		std::string Error;
-		for (int32 i = 0; i < 2; ++i)
+		for (int32 i = 0; i < PlayerCount; ++i)
 		{
-			if (!State.Map.Contains(Sites[i]))
+			const CivSim::HexCoord Site = !bAuthored
+				? CivSim::HexCoord{(i % Columns) * Spacing + Spacing / 2, (i / Columns) * Spacing + Spacing / 2}
+				: i == 0 ? CivSim::HexCoord{3, RoadRow} : CivSim::HexCoord{Width - 5, RoadRow - 2};
+			if (!State.Map.Contains(Site))
 			{
 				continue;
 			}
-			State.Map.SetTerrain(Sites[i], "Grassland");
-			State.Map.SetFeature(Sites[i], "");
-			const CivSim::UnitId Settler = CivSim::SpawnUnit(Rules, State, State.Players[i].Id, "Settler", Sites[i]);
+			State.Map.SetTerrain(Site, "Grassland");
+			State.Map.SetFeature(Site, "");
+			for (const CivSim::HexCoord Beside : CivSim::HexNeighbors(Site))
+			{
+				if (!bAuthored && State.Map.Contains(Beside))
+				{
+					State.Map.SetTerrain(Beside, "Grassland"); // room for the starting units
+					State.Map.SetFeature(Beside, "");
+				}
+			}
+			const CivSim::UnitId Settler = CivSim::SpawnUnit(Rules, State, State.Players[i].Id, "Settler", Site);
 			const CivSim::CityId City = CivSim::FoundCity(Rules, State, Settler, Error);
-			if (City != CivSim::NoCity)
+			if (City != CivSim::NoCity && bAuthored)
 			{
 				CivSim::SetProduction(Rules, State, City, "Monument", Error);
 			}
 		}
-		for (int32 Turn = 0; Turn < Rounds * 2; ++Turn)
+		for (int32 Turn = 0; bAuthored && Turn < Rounds * PlayerCount; ++Turn)
 		{
 			if (!CivSim::EndTurn(Rules, State, Error))
 			{
@@ -176,7 +206,7 @@ namespace
 		{
 			for (int32 Q = 1; Q < Width; Q += 4)
 			{
-				const CivSim::PlayerId Owner = ((Q / 4 + R / 3) % 2) == 0 ? 1 : 2;
+				const CivSim::PlayerId Owner = (Q / 4 + R / 3) % PlayerCount + 1;
 				const char* Type = ((Q + R) % 2) == 0 ? "Warrior" : "Scout";
 				// Land units cannot stand on every tile, so take the first free one eastwards.
 				for (int32 Offset = 0; Offset < 4; ++Offset)
@@ -215,7 +245,8 @@ ACivViewBoardActor::ACivViewBoardActor()
 	Start(1, TEXT("Scout"), 2, 8);
 	Start(2, TEXT("Warrior"), 10, 6);
 	Start(2, TEXT("Scout"), 12, 2);
-	BuildChoices = {TEXT("Warrior"), FString()};
+	HumanPlayers = {1};
+	BuildChoices = {TEXT("Warrior"), TEXT("Settler"), FString()};
 
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> CylinderAsset(TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> ConeAsset(TEXT("/Engine/BasicShapes/Cone.Cone"));
@@ -239,7 +270,7 @@ ACivViewBoardActor::ACivViewBoardActor()
 		{
 			Mesh = ConeAsset.Object;
 		}
-		else if (Kind == UnitSlot || Kind == UnitSlot + 1 || Kind == ReachSlot)
+		else if ((Kind >= UnitSlot && Kind < CitySlot) || Kind == ReachSlot)
 		{
 			Mesh = CylinderAsset.Object;
 		}
@@ -296,7 +327,22 @@ bool ACivViewBoardActor::LoadGame(bool bDemoUnits)
 		UE_LOG(LogCivView, Error, TEXT("Cannot load rule tables from %s: %s"), *Folder, UTF8_TO_TCHAR(Error.c_str()));
 		return false;
 	}
-	Loaded->State = MakeScene(Loaded->Rules, MapWidth, MapHeight, SimulatedTurns, bDemoUnits);
+	const int32 Players = FMath::Clamp(PlayerCount, 1, CivSim::MaxPlayers);
+	const int32 Spacing = FMath::Max(StartSpacing, 5);
+	int32 Width = MapWidth;
+	int32 Height = MapHeight;
+	if (Players != AuthoredPlayers)
+	{
+		// Large enough for one start per player.
+		const int32 Columns = FMath::CeilToInt32(FMath::Sqrt(static_cast<float>(Players)));
+		Width = FMath::Max(Width, Columns * Spacing);
+		Height = FMath::Max(Height, FMath::DivideAndRoundUp(Players, Columns) * Spacing);
+	}
+	Loaded->State = MakeScene(Loaded->Rules, Width, Height, SimulatedTurns, bDemoUnits, Players, Spacing);
+	for (CivSim::Player& Player : Loaded->State.Players)
+	{
+		Player.bAi = !HumanPlayers.Contains(Player.Id);
+	}
 	Game = Loaded;
 	return true;
 }
@@ -458,7 +504,8 @@ void ACivViewBoardActor::DrawGame()
 		Location.Z = CivSim::CityAt(State, Unit.Position) ? 90.0f : 40.0f; // on the city block or the tile
 		Place(UnitSlot + OwnerOffset(Unit.Owner), Location, FVector(Width, Width, 0.6f));
 		LabelSpots.Add(Location + FVector(0.0f, 0.0f, 35.0f)); // just above the unit
-		LabelTexts.Add(FString::FromInt(Unit.Health));
+		// With more than two players colours repeat, so the label names the owner too.
+		LabelTexts.Add(State.Players.size() > 2 ? FString::Printf(TEXT("P%d %d"), Unit.Owner, Unit.Health) : FString::FromInt(Unit.Health));
 	}
 	if (HasActorBegunPlay())
 	{
@@ -474,7 +521,7 @@ void ACivViewBoardActor::DrawGame()
 			}
 			// Towards the bottom of the screen, clear of a unit standing on the city.
 			CitySpots.Add(ToWorld(City.Position) + FVector(0.0f, Size * 0.65f, 95.0f));
-			CityTexts.Add(CivView::CityBuildText(Rules, City));
+			CityTexts.Add(FString::Printf(TEXT("Pop %d  %s"), City.Population, *CivView::CityBuildText(Rules, City)));
 		}
 		DrawLabels(CityLabels, CitySpots, CityTexts);
 	}
@@ -532,8 +579,19 @@ void ACivViewBoardActor::LogDrawnBoard() const
 		Lit += Count(Slot);
 		Dimmed += Count(Slot + DimOffset);
 	}
-	UE_LOG(LogCivView, Log, TEXT("Screen shows player %d: %d tiles lit, %d dimmed, %d black; units drawn: %d of player 1, %d of player 2"),
-		ViewPlayer(), Lit, Dimmed, Count(UnseenSlot), Count(UnitSlot), Count(UnitSlot + 1));
+	int32 Drawn = 0;
+	for (int32 Slot = UnitSlot; Slot < CitySlot; ++Slot)
+	{
+		Drawn += Count(Slot);
+	}
+	const int32 Viewer = ViewPlayer();
+	int32 Own = 0;
+	for (const CivSim::Unit& Unit : Game->State.Units)
+	{
+		Own += Unit.Owner == Viewer ? 1 : 0;
+	}
+	UE_LOG(LogCivView, Log, TEXT("Screen shows player %d: %d tiles lit, %d dimmed, %d black; units drawn: %d own, %d of others"),
+		Viewer, Lit, Dimmed, Count(UnseenSlot), Own, Drawn - Own);
 }
 
 void ACivViewBoardActor::DrawLabels(TArray<TObjectPtr<UTextRenderComponent>>& Pool, const TArray<FVector>& Spots, const TArray<FString>& Texts)

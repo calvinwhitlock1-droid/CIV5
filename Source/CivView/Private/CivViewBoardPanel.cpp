@@ -1,4 +1,4 @@
-// What the on-screen panel says about the selected unit or city, and its build button.
+// What the on-screen panel says about the selected unit or city, and its buttons.
 // Numbers come from CivSim; this file only words them.
 
 #include "CivViewBoardActor.h"
@@ -79,9 +79,23 @@ FReply ACivViewBoardActor::OnBuildClicked()
 	return FReply::Handled();
 }
 
+EVisibility ACivViewBoardActor::FoundButtonVisibility() const
+{
+	const CivSim::Unit* Unit = Game ? Game->State.FindUnit(Game->Selected) : nullptr;
+	const CivSim::UnitTypeRule* Type = Unit ? Game->Rules.FindUnitType(Unit->Type) : nullptr;
+	return Type && Type->bFoundsCities ? EVisibility::Visible : EVisibility::Collapsed;
+}
+
+FReply ACivViewBoardActor::OnFoundClicked()
+{
+	FoundWithSelectedUnit();
+	return FReply::Handled();
+}
+
 void ACivViewBoardActor::LogPanel() const
 {
-	UE_LOG(LogCivView, Log, TEXT("Panel [build button %s]: %s"),
+	UE_LOG(LogCivView, Log, TEXT("Panel [build button %s, found button %s]: %s"),
 		BuildButtonVisibility() == EVisibility::Visible ? TEXT("shown") : TEXT("hidden"),
+		FoundButtonVisibility() == EVisibility::Visible ? TEXT("shown") : TEXT("hidden"),
 		*SelectionText().ToString().Replace(TEXT("\n"), TEXT(" / ")));
 }

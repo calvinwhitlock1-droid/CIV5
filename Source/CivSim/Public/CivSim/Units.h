@@ -9,7 +9,6 @@
 #include "CivSim/Tables.h"
 
 #include <cstdint>
-#include <set>
 #include <string>
 #include <vector>
 
@@ -20,6 +19,9 @@ using UnitId = int32_t;
 
 inline constexpr UnitId NoUnit = -1;
 
+// Fog of war keeps one bit per player in a 64-bit word.
+inline constexpr int32_t MaxPlayers = 64;
+
 struct CIVSIM_API Player
 {
     PlayerId Id = 0;
@@ -29,8 +31,8 @@ struct CIVSIM_API Player
     bool bBridgesRivers = false; // roads carry units over rivers without the penalty
     bool bFasterRoads = false;
     int32_t Gold = 0;
-    std::set<HexCoord> Visible = {};  // tiles in sight now (CivSim/Visibility.h)
-    std::set<HexCoord> Explored = {}; // tiles that have ever been in sight
+    bool bAi = false;    // played by the computer (CivSim/Ai.h)
+    bool bAlive = true;  // dead players get no turns
 };
 
 struct CIVSIM_API Unit
@@ -70,6 +72,8 @@ struct CIVSIM_API GameState
     std::vector<City> Cities;
     int32_t Turn = 1;               // 1-based turn counter
     size_t ActivePlayerIndex = 0;   // index into Players
+    std::vector<uint64_t> VisibleBits = {};  // per tile, one bit per player (CivSim/Visibility.h)
+    std::vector<uint64_t> ExploredBits = {};
 
     Unit* FindUnit(UnitId Id);
     const Unit* FindUnit(UnitId Id) const;

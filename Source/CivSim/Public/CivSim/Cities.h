@@ -25,9 +25,19 @@ struct CIVSIM_API Yields
 // Yields of one tile from terrain, feature and river. All zero off the map or for unknown terrain.
 CIVSIM_API Yields TileYields(const RuleTables& Rules, const HexMap& Map, HexCoord Coord);
 
+// Why a city of this player cannot stand on Coord, or "" when it can: the tile must be land,
+// further than min_city_range from every city and not inside another player's territory.
+CIVSIM_API std::string CitySiteRefusal(const RuleTables& Rules, const GameState& State, PlayerId Owner, HexCoord Coord);
+
+// Why the unit cannot found a city where it stands, or "" when it can: it must found cities,
+// have movement left and stand on an allowed site. Whose turn it is is not considered.
+CIVSIM_API std::string FoundCityRefusal(const RuleTables& Rules, const GameState& State, UnitId SettlerId);
+
+// A player's action: FoundCity, refused also when it is not the unit's player's turn.
+CIVSIM_API CityId TryFoundCity(const RuleTables& Rules, GameState& State, UnitId SettlerId, std::string& OutError);
+
 // The settler founds a city on its tile and is removed. Returns NoCity (and changes nothing,
-// with a reason in OutError) when the unit cannot found cities or has no movement left, the
-// tile is water, too close to another city or inside another player's territory.
+// with FoundCityRefusal's reason in OutError) when it cannot. For game setup and TryFoundCity.
 CIVSIM_API CityId FoundCity(const RuleTables& Rules, GameState& State, UnitId SettlerId, std::string& OutError);
 
 // Tiles the city's citizens work this turn, not counting the city's own tile.
@@ -62,12 +72,13 @@ CIVSIM_API bool SetProduction(const RuleTables& Rules, GameState& State, CityId 
 // positive, otherwise the city's production yield plus any food counted as production.
 CIVSIM_API int32_t CityProductionPerTurn(const RuleTables& Rules, const Yields& Output, int32_t FoodAsProduction = 0);
 
-// What a city's turn did about a unit it is building.
+// What happened in a city's turn.
 struct CIVSIM_API CityTurnResult
 {
     CityId City = NoCity;
     UnitId Built = NoUnit;  // the unit completed this turn
     bool bBlocked = false;  // a unit is finished but there is no tile for it
+    bool bGrew = false;     // gained a citizen
 };
 
 // One turn of gold, culture, food and production for the city. Called by EndTurn.

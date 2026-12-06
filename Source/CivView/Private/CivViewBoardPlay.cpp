@@ -15,6 +15,8 @@
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
 #include "InputCoreTypes.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 
 #include <string>
 
@@ -78,19 +80,59 @@ namespace
 void ACivViewBoardActor::BeginPlay()
 {
 	Super::BeginPlay();
+	ReadCommandLine();
 	if (!LoadGame(false))
 	{
 		return;
 	}
-	for (const FCivViewStartUnit& Start : StartUnits)
-	{
-		SpawnStartUnit(Start);
-	}
+	SpawnStartUnits();
 	StartCityBuilds();
 	DrawGame();
 	SetUpControls();
 	ShowTurnPanel();
 	BeginTurn();
+}
+
+void ACivViewBoardActor::ReadCommandLine()
+{
+	FParse::Value(FCommandLine::Get(), TEXT("CivPlayers="), PlayerCount);
+	FParse::Value(FCommandLine::Get(), TEXT("CivAiActions="), AiActionLimit);
+	FString Humans;
+	if (FParse::Value(FCommandLine::Get(), TEXT("CivHumans="), Humans, false))
+	{
+		TArray<FString> Ids;
+		Humans.ParseIntoArray(Ids, TEXT(","));
+		HumanPlayers.Reset();
+		for (const FString& Id : Ids)
+		{
+			HumanPlayers.Add(FCString::Atoi(*Id));
+		}
+	}
+}
+
+void ACivViewBoardActor::SpawnStartUnits()
+{
+	if (Game->State.Players.size() == 2)
+	{
+		for (const FCivViewStartUnit& Start : StartUnits)
+		{
+			SpawnStartUnit(Start);
+		}
+		return;
+	}
+	// A warrior and a scout beside each city.
+	const std::vector<CivSim::City> Cities = Game->State.Cities;
+	for (const CivSim::City& City : Cities)
+	{
+		FCivViewStartUnit Start;
+		Start.Player = City.Owner;
+		Start.Type = TEXT("Warrior");
+		Start.Tile = FIntPoint(City.Position.Q + 1, City.Position.R);
+		SpawnStartUnit(Start);
+		Start.Type = TEXT("Scout");
+		Start.Tile = FIntPoint(City.Position.Q - 1, City.Position.R);
+		SpawnStartUnit(Start);
+	}
 }
 
 void ACivViewBoardActor::SpawnStartUnit(const FCivViewStartUnit& Start)
@@ -153,7 +195,7 @@ void ACivViewBoardActor::SetUpControls()
 
 	// Look straight down at the middle of the board, far enough to see all of it.
 	const FVector First = HexToLocal(0, 0);
-	const FVector Last = HexToLocal(MapWidth - 1, MapHeight - 1);
+	const FVector Last = HexToLocal(Game->State.Map.GetWidth() - 1, Game->State.Map.GetHeight() - 1);
 	const float SpanX = Last.X - First.X + 2.0f * HexSize;
 	const float SpanY = Last.Y - First.Y + 2.0f * HexSize;
 	const float Height = 1.1f * FMath::Max(SpanX / 2.0f, SpanY / 1.1f); // 90 degree field of view, wide screen
@@ -172,6 +214,7 @@ void ACivViewBoardActor::SetUpControls()
 	InputComponent->BindKey(EKeys::LeftMouseButton, IE_Pressed, this, &ACivViewBoardActor::HandleClick);
 	InputComponent->BindKey(EKeys::Enter, IE_Pressed, this, &ACivViewBoardActor::EndTurn);
 	InputComponent->BindKey(EKeys::B, IE_Pressed, this, &ACivViewBoardActor::CycleSelectedCityBuild);
+	InputComponent->BindKey(EKeys::F, IE_Pressed, this, &ACivViewBoardActor::FoundWithSelectedUnit);
 }
 
 void ACivViewBoardActor::HandleClick()
@@ -206,7 +249,7 @@ void ACivViewBoardActor::ClickTile(int32 Q, int32 R)
 	}
 	if (IsAiTurn())
 	{
-		Report(FString::Printf(TEXT("Not your turn: %s is playing"), *PlayerLabel(AiPlayer)), true);
+		Report(FString::Printf(TEXT("Not your turn: %s is playing"), *PlayerLabel(Game->State.Players[Game->State.ActivePlayerIndex].Id)), true);
 		return;
 	}
 	CivSim::GameState& State = Game->State;
@@ -216,24 +259,31 @@ void ACivViewBoardActor::ClickTile(int32 Q, int32 R)
 	const CivSim::City* Here = CivSim::CityAt(State, Coord);
 	const CivSim::CityId OwnCity = Here && Here->Owner == Active ? Here->Id : CivSim::NoCity;
 
-	// Clicking one of the active player's units selects it. Clicking it again moves on to
-	// their city under it, or deselects.
+	// Clicking a tile with the active player's units selects one. Clicking it again moves on
+	// to the next unit there, then to their city under them, or deselects.
+	TArray<const CivSim::Unit*> Own;
 	for (const CivSim::Unit& Unit : State.Units)
 	{
 		if (Unit.Position == Coord && Unit.Owner == Active)
 		{
-			const bool bWasSelected = Game->Selected == Unit.Id;
-			if (bWasSelected && OwnCity != CivSim::NoCity)
-			{
-				SelectCity(OwnCity);
-				return;
-			}
-			Game->SelectedCity = CivSim::NoCity;
-			Game->Selected = bWasSelected ? CivSim::NoUnit : Unit.Id;
-			Report(FString::Printf(TEXT("%s %s"), bWasSelected ? TEXT("Deselected") : TEXT("Selected"), *Describe(Unit)));
-			DrawGame();
+			Own.Add(&Unit);
+		}
+	}
+	if (Own.Num() > 0)
+	{
+		const int32 Current = Own.IndexOfByPredicate([this](const CivSim::Unit* U) { return U->Id == Game->Selected; });
+		const bool bPastLast = Current == Own.Num() - 1;
+		if (bPastLast && OwnCity != CivSim::NoCity)
+		{
+			SelectCity(OwnCity);
 			return;
 		}
+		const CivSim::Unit& Unit = *Own[bPastLast ? Current : Current + 1];
+		Game->SelectedCity = CivSim::NoCity;
+		Game->Selected = bPastLast ? CivSim::NoUnit : Unit.Id;
+		Report(FString::Printf(TEXT("%s %s"), bPastLast ? TEXT("Deselected") : TEXT("Selected"), *Describe(Unit)));
+		DrawGame();
+		return;
 	}
 
 	// An empty city of the active player: the selected unit moves in if it can, otherwise

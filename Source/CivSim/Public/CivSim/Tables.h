@@ -79,6 +79,7 @@ struct CIVSIM_API RuleConstants
     int32_t GrowthBase = 0;
     int32_t GrowthMultiplier = 0;
     int32_t GrowthExponentPercent = 0;
+    int32_t CityFlatFood = 0;               // food a city adds to its tile yields
     int32_t CenterMinFood = 0;
     int32_t CenterMinProduction = 0;
     int32_t UnemployedProduction = 0;

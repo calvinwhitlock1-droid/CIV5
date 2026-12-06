@@ -19,12 +19,12 @@ namespace {
 
 size_t Visible(const GameState& State, PlayerId Id)
 {
-    return State.FindPlayer(Id)->Visible.size();
+    return static_cast<size_t>(CountSight(State, Id).Visible);
 }
 
 size_t Explored(const GameState& State, PlayerId Id)
 {
-    return State.FindPlayer(Id)->Explored.size();
+    return static_cast<size_t>(CountSight(State, Id).Explored);
 }
 
 } // namespace

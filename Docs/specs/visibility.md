@@ -12,9 +12,13 @@
 3. A player's sight is recalculated when their turn starts, after their unit moves, when they found a city and when they lose a unit. A new unit adds its sight at once.
 4. A move reveals what is seen from where it ends, not from the tiles passed through.
 
+## Storage
+
+Two 64-bit words per tile (visible, explored), one bit per player: 16 bytes a tile for any number of players. A 64 x 64 map takes 64 KB.
+
 ## On the board
 
-5. The screen shows the view of the player whose turn it is; during the AI's turn it keeps the human's.
+5. The screen shows the view of the human whose turn it is; during computer turns it keeps a living human's. With no living human it shows everything.
 6. Unseen tiles are black, explored tiles dimmed, visible tiles normal.
 7. Other players' units are drawn only on visible tiles, and cannot be selected or attacked elsewhere. Messages do not say what is on a tile out of sight.
 8. Explored tiles show cities, roads and borders as they are now, not as last seen.

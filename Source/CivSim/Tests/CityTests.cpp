@@ -91,7 +91,7 @@ CIVSIM_TEST(Cities_FoundingConsumesTheSettlerAndClaimsSevenTiles)
     CHECK_EQ(Territory(State, Id), 7);
     CHECK_EQ(State.FindCity(Id)->Buildings.size(), size_t{1}); // palace in the first city
     const Yields Y = CityYields(Rules, State, Id);
-    CHECK_EQ(Y.Food, 4);
+    CHECK_EQ(Y.Food, 5); // with the flat city food
     CHECK_EQ(Y.Production, 4);
     CHECK_EQ(Y.Gold, 3);
     CHECK_EQ(Y.Culture, 1);
@@ -104,9 +104,10 @@ CIVSIM_TEST(Cities_FoundingRejectsBadPlacesAndUnits)
     Found(Rules, State, 1, {6, 6});
     std::string Error;
 
-    const UnitId Near = SpawnUnit(Rules, State, 1, "Settler", {9, 6}); // 3 away
+    const UnitId Near = SpawnUnit(Rules, State, 1, "Settler", {8, 6}); // 2 away
     CHECK(FoundCity(Rules, State, Near, Error) == NoCity);
-    State.FindUnit(Near)->Position = {10, 6}; // 4 away
+    CHECK_EQ(Error, std::string("too close to another city"));
+    State.FindUnit(Near)->Position = {9, 6}; // 3 away
     State.FindUnit(Near)->MovementRemaining = 0;
     CHECK(FoundCity(Rules, State, Near, Error) == NoCity);
     State.FindUnit(Near)->MovementRemaining = 1;
@@ -117,6 +118,27 @@ CIVSIM_TEST(Cities_FoundingRejectsBadPlacesAndUnits)
     const UnitId Warrior = SpawnUnit(Rules, State, 1, "Warrior", {1, 1});
     CHECK(FoundCity(Rules, State, Warrior, Error) == NoCity);
     CHECK(!Error.empty());
+}
+
+CIVSIM_TEST(Cities_FoundingAsAnActionNeedsTheOwnersTurn)
+{
+    const RuleTables Rules = LoadShippedRules();
+    GameState State = MakeTwoPlayerGame(16, 16);
+    const UnitId Settler = SpawnUnit(Rules, State, 2, "Settler", {6, 6});
+    std::string Error;
+
+    CHECK(FoundCityRefusal(Rules, State, Settler).empty());
+    CHECK_EQ(TryFoundCity(Rules, State, Settler, Error), NoCity); // player 1 is active
+    CHECK_EQ(Error, std::string("it is not that unit's player's turn"));
+    CHECK(State.FindUnit(Settler) != nullptr);
+
+    CHECK(EndTurn(Rules, State, Error));
+    CHECK(TryFoundCity(Rules, State, Settler, Error) != NoCity);
+    CHECK_EQ(CitySiteRefusal(Rules, State, 2, {6, 6}), std::string("there is already a city here"));
+    CHECK_EQ(CitySiteRefusal(Rules, State, 2, {8, 6}), std::string("too close to another city"));
+    CHECK(CitySiteRefusal(Rules, State, 2, {9, 6}).empty());
+    State.Map.SetTerrain({12, 12}, "Ocean");
+    CHECK_EQ(CitySiteRefusal(Rules, State, 2, {12, 12}), std::string("cities can only be founded on land"));
 }
 
 CIVSIM_TEST(Cities_GrowthThresholdRisesWithSize)
@@ -131,15 +153,35 @@ CIVSIM_TEST(Cities_GrowWhenTheFoodStoreFillsAndEmptyIt)
 {
     const RuleTables Rules = LoadShippedRules();
     GameState State = MakeTwoPlayerGame(16, 16);
-    const CityId Id = Found(Rules, State, 1, {6, 6}); // surplus 2 a turn
+    const CityId Id = Found(Rules, State, 1, {6, 6}); // surplus 3 a turn
 
-    Rounds(Rules, State, 7);
+    Rounds(Rules, State, 4);
     CHECK_EQ(State.FindCity(Id)->Population, 1);
-    CHECK_EQ(State.FindCity(Id)->Food, 14);
+    CHECK_EQ(State.FindCity(Id)->Food, 12);
     Rounds(Rules, State, 1);
     CHECK_EQ(State.FindCity(Id)->Population, 2);
     CHECK_EQ(State.FindCity(Id)->Food, 0);
-    CHECK_EQ(State.Players[0].Gold, 24);
+    CHECK_EQ(State.Players[0].Gold, 15);
+}
+
+CIVSIM_TEST(Cities_ANewCityGrowsOnTheExpectedTurnsAndSaysSo)
+{
+    const RuleTables Rules = LoadShippedRules();
+    GameState State = MakeTwoPlayerGame(16, 16);
+    const CityId Id = Found(Rules, State, 1, {6, 6});
+
+    std::vector<int32_t> GrewOn; // the city's own turns, counted from founding
+    for (int32_t Turn = 1; Turn <= 24; ++Turn)
+    {
+        const CityTurnResult Result = ProcessCityTurn(Rules, State, Id);
+        if (Result.bGrew)
+        {
+            GrewOn.push_back(Turn);
+        }
+    }
+    CHECK_EQ(GrewOn.size(), size_t{3});
+    CHECK(GrewOn == (std::vector<int32_t>{5, 13, 24}));
+    CHECK_EQ(State.FindCity(Id)->Population, 4);
 }
 
 CIVSIM_TEST(Cities_StarveWithoutFood)
@@ -184,7 +226,7 @@ CIVSIM_TEST(Cities_SettlersUseSurplusFoodAndStopGrowth)
     CHECK(SetProduction(Rules, State, Id, "Settler", Error));
 
     Rounds(Rules, State, 1);
-    CHECK_EQ(State.FindCity(Id)->Production, 6); // 4 production and 2 surplus food
+    CHECK_EQ(State.FindCity(Id)->Production, 7); // 4 production and 3 surplus food
     CHECK_EQ(State.FindCity(Id)->Food, 0);
     Rounds(Rules, State, 17);
     CHECK_EQ(State.Units.size(), size_t{1});

@@ -114,6 +114,13 @@ bool TryAttack(const RuleTables& Rules, GameState& State, UnitId AttackerId, Hex
                               [DefenderId](const Unit& U) { return U.Id == DefenderId; }),
             State.Units.end());
         UpdateVisibility(Rules, State, Loser);
+        // A player with no units and no cities left is out of the game.
+        const bool bHasUnit = std::any_of(State.Units.begin(), State.Units.end(), [Loser](const Unit& U) { return U.Owner == Loser; });
+        const bool bHasCity = std::any_of(State.Cities.begin(), State.Cities.end(), [Loser](const City& C) { return C.Owner == Loser; });
+        if (Player* P = State.FindPlayer(Loser); P && !bHasUnit && !bHasCity)
+        {
+            P->bAlive = false;
+        }
     }
     return true;
 }

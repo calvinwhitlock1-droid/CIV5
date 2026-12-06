@@ -28,6 +28,7 @@ project's own. Numbers live only in the CSV tables under `Source/CivSim/Data/`.
 | [unit-movement.md](unit-movement.md) | Unit type table, spawning, moving a unit | `unit_types.csv` |
 | [combat.md](combat.md) | Melee attacks and health | `unit_types.csv`, `rules.csv` |
 | [visibility.md](visibility.md) | Fog of war | `unit_types.csv`, `rules.csv` |
+| [ai.md](ai.md) | Computer players | `AiSettings` in `Ai.h` |
 | [city.md](city.md) | Founding, yields, citizens, growth, production | `buildings.csv`, `rules.csv` and others |
 | [borders.md](borders.md) | Culture expansion and buying tiles | `rules.csv` |
 | [end-turn.md](end-turn.md) | Turn counter, active player, turn start | uses unit table |

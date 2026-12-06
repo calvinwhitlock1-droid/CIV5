@@ -19,8 +19,29 @@ bool EndTurn(const RuleTables& Rules, GameState& State, std::string& OutError,
         return false;
     }
 
+    if (State.Players.size() > static_cast<size_t>(MaxPlayers))
+    {
+        OutError = "too many players";
+        return false;
+    }
+
+    // The next living player after the active one; the active one again if no other is left.
+    size_t NextIndex = State.Players.size();
+    for (size_t Step = 1; Step <= State.Players.size() && NextIndex == State.Players.size(); ++Step)
+    {
+        const size_t Index = (State.ActivePlayerIndex + Step) % State.Players.size();
+        if (State.Players[Index].bAlive)
+        {
+            NextIndex = Index;
+        }
+    }
+    if (NextIndex == State.Players.size())
+    {
+        OutError = "no living players";
+        return false;
+    }
+
     // Validate before mutating so a failure leaves the state unchanged.
-    const size_t NextIndex = (State.ActivePlayerIndex + 1) % State.Players.size();
     const PlayerId NextOwner = State.Players[NextIndex].Id;
     for (const Unit& U : State.Units)
     {
@@ -40,8 +61,9 @@ bool EndTurn(const RuleTables& Rules, GameState& State, std::string& OutError,
         }
     }
 
+    const bool bNewRound = NextIndex <= State.ActivePlayerIndex; // wrapped past the end
     State.ActivePlayerIndex = NextIndex;
-    if (NextIndex == 0)
+    if (bNewRound)
     {
         ++State.Turn;
     }

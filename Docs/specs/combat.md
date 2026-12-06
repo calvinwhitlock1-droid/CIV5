@@ -15,6 +15,7 @@
 6. On a tile with a military and a civilian unit, the military unit is attacked.
 7. Moving onto an enemy tile is never allowed; only an attack acts on it.
 8. Refused, changing nothing: another player's turn; a unit that cannot fight or is on water; a target that is off the map, empty, friendly, not adjacent, civilian or on water; no movement left.
+9. A player who loses their last unit while holding no city is out of the game and gets no more turns.
 
 ## Data
 
