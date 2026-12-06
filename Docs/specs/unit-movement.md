@@ -31,6 +31,8 @@ Unit types and their movement allowance; spawning a unit; moving a unit along it
 | Settler | 2 | 0 | 0 | 106 | 2 | 1 | 1 |
 | Worker | 2 | 0 | 0 | 70 | 0 | 0 | 0 |
 
+The `combat_strength` and `max_health` columns are described in [combat.md](combat.md).
+
 ## Table format
 
 - The header must match the columns above.

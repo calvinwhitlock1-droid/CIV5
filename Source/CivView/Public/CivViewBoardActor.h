@@ -10,6 +10,7 @@ class SWidget;
 class UCameraComponent;
 class UInstancedStaticMeshComponent;
 class UMaterialInterface;
+class UTextRenderComponent;
 struct FCivViewGame;
 
 // A unit placed on the board when play starts.
@@ -52,7 +53,8 @@ public:
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 	// What the human's left click on the tile at axial (Q, R) does: select or deselect one of
-	// the active player's units there, otherwise move the selected unit to it.
+	// the active player's units there, otherwise attack the enemy unit there with the
+	// selected unit, or move the selected unit to it.
 	UFUNCTION(BlueprintCallable, Category = "Play")
 	void ClickTile(int32 Q, int32 R);
 
@@ -60,6 +62,11 @@ public:
 	// nothing when it is another player's unit or the rules do not allow the move.
 	UFUNCTION(BlueprintCallable, Category = "Play")
 	bool MoveUnit(int32 UnitId, int32 Q, int32 R);
+
+	// A unit of the player whose turn it is attacks the enemy unit on an adjacent tile.
+	// Returns false, logs why and changes nothing when the rules do not allow it.
+	UFUNCTION(BlueprintCallable, Category = "Play")
+	bool AttackUnit(int32 UnitId, int32 Q, int32 R);
 
 	// The human ends their turn. Refused while the AI is playing.
 	UFUNCTION(BlueprintCallable, Category = "Play")
@@ -115,6 +122,8 @@ private:
 	void SpawnStartUnit(const FCivViewStartUnit& Start);
 	void SetUpControls();
 	void HandleClick();
+	// One health number above each unit, during play only (CivViewBoardCombat.cpp).
+	void DrawHealthLabels(const TArray<FVector>& Spots);
 
 	// Turn flow and the turn panel (CivViewBoardTurns.cpp).
 	bool IsAiTurn() const;
@@ -141,6 +150,10 @@ private:
 	// so levels saved with an older set of batches still work.
 	UPROPERTY(VisibleAnywhere, Transient, Category = "Board")
 	TArray<TObjectPtr<UInstancedStaticMeshComponent>> BatchComponents;
+
+	// Created as units need them and reused.
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UTextRenderComponent>> HealthLabels;
 
 	UPROPERTY()
 	TObjectPtr<UMaterialInterface> BaseMaterial;

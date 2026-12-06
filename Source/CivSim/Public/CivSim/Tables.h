@@ -50,6 +50,8 @@ struct CIVSIM_API UnitTypeRule
     int32_t MinCitySize = 0; // population a city needs to build it
     bool bFoodBuilds = false; // surplus food counts as production while building it
     bool bFoundsCities = false;
+    int32_t CombatStrength = 0; // 0: cannot attack or be attacked
+    int32_t MaxHealth = 0;      // health a new unit has
 };
 
 struct CIVSIM_API BuildingRule
@@ -93,6 +95,9 @@ struct CIVSIM_API RuleConstants
     int32_t InfluenceDistanceWeight = 0;
     int32_t InfluenceWaterCost = 0;
     int32_t InfluenceYieldBonus = 0;
+    int32_t AttackMoveCost = 0;                // movement points an attack spends, or all that is left
+    int32_t CombatBaseDamage = 0;              // damage between equal strengths
+    int32_t CombatMinDamage = 0;
 };
 
 struct CIVSIM_API RuleTables

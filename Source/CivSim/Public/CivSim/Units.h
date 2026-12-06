@@ -37,6 +37,7 @@ struct CIVSIM_API Unit
     std::string Type;               // key into RuleTables::UnitTypes
     HexCoord Position;
     int32_t MovementRemaining = 0;  // movement left this turn, in sixtieths of a point (MovePoint)
+    int32_t Health = 0;             // the unit is removed when this reaches 0
 };
 
 using CityId = int32_t;

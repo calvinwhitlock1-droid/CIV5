@@ -29,3 +29,7 @@ influence_terrain_weight,100
 influence_distance_weight,100
 influence_water_cost,25
 influence_yield_bonus,1
+# Combat (Docs/specs/combat.md)
+attack_move_cost,2
+combat_base_damage,30
+combat_min_damage,1

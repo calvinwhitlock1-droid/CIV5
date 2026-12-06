@@ -26,6 +26,7 @@ project's own. Numbers live only in the CSV tables under `Source/CivSim/Data/`.
 | [stacking.md](stacking.md) | Sharing and passing through tiles | `unit_types.csv` |
 | [embarking.md](embarking.md) | Land units on water | `terrain_costs.csv`, `rules.csv` |
 | [unit-movement.md](unit-movement.md) | Unit type table, spawning, moving a unit | `unit_types.csv` |
+| [combat.md](combat.md) | Melee attacks and health | `unit_types.csv`, `rules.csv` |
 | [city.md](city.md) | Founding, yields, citizens, growth, production | `buildings.csv`, `rules.csv` and others |
 | [borders.md](borders.md) | Culture expansion and buying tiles | `rules.csv` |
 | [end-turn.md](end-turn.md) | Turn counter, active player, turn start | uses unit table |

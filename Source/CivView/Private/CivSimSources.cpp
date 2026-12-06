@@ -8,6 +8,7 @@
 // Add every new file in Source/CivSim/Private here.
 #include "../../CivSim/Private/Hex.cpp"
 #include "../../CivSim/Private/Cities.cpp"
+#include "../../CivSim/Private/Combat.cpp"
 #include "../../CivSim/Private/Map.cpp"
 #include "../../CivSim/Private/Tables.cpp"
 #include "../../CivSim/Private/Units.cpp"

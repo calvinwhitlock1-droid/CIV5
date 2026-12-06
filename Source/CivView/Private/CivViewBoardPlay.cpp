@@ -5,6 +5,7 @@
 
 #include "CivViewGame.h"
 
+#include "CivSim/Combat.h"
 #include "CivSim/Movement.h"
 
 #include "Camera/CameraComponent.h"
@@ -39,8 +40,8 @@ namespace
 {
 	FString Describe(const CivSim::Unit& Unit)
 	{
-		return FString::Printf(TEXT("%s %d at (%d, %d), %.1f movement left"), UTF8_TO_TCHAR(Unit.Type.c_str()), Unit.Id,
-			Unit.Position.Q, Unit.Position.R, static_cast<float>(Unit.MovementRemaining) / CivSim::MovePoint);
+		return FString::Printf(TEXT("%s %d at (%d, %d), %.1f movement left, %d health"), UTF8_TO_TCHAR(Unit.Type.c_str()), Unit.Id,
+			Unit.Position.Q, Unit.Position.R, static_cast<float>(Unit.MovementRemaining) / CivSim::MovePoint, Unit.Health);
 	}
 
 	// Why the unit cannot move to the tile this turn, or an empty string when it can.
@@ -56,7 +57,7 @@ namespace
 		}
 		if (CivSim::IsEnemyTile(Game.State, Unit.Owner, To))
 		{
-			return TEXT("occupied by another player");
+			return TEXT("occupied by another player (moving there is not possible; attack it instead)");
 		}
 		if (!CivSim::CanEndOn(Game.Rules, Game.State, Unit.Owner, Unit.Type, To, Unit.Id))
 		{
@@ -210,6 +211,11 @@ void ACivViewBoardActor::ClickTile(int32 Q, int32 R)
 
 	if (State.FindUnit(Game->Selected))
 	{
+		if (CivSim::EnemyUnitAt(Game->Rules, State, Active, Coord))
+		{
+			AttackUnit(Game->Selected, Q, R);
+			return;
+		}
 		MoveUnit(Game->Selected, Q, R);
 		return;
 	}

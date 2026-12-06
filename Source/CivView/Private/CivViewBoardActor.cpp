@@ -400,6 +400,7 @@ void ACivViewBoardActor::DrawGame()
 			FVector(Size * 0.8f / 100.0f, Size * 0.8f / 100.0f, 0.5f));
 	}
 
+	TArray<FVector> LabelSpots;
 	for (const CivSim::Unit& Unit : State.Units)
 	{
 		const CivSim::UnitTypeRule* Type = Rules.FindUnitType(Unit.Type);
@@ -410,6 +411,11 @@ void ACivViewBoardActor::DrawGame()
 		Location.X += bCombat ? 0.0f : Size * 0.45f;
 		Location.Z = CivSim::CityAt(State, Unit.Position) ? 90.0f : 40.0f; // on the city block or the tile
 		Place(UnitSlot + OwnerOffset(Unit.Owner), Location, FVector(Width, Width, 0.6f));
+		LabelSpots.Add(Location + FVector(0.0f, 0.0f, 35.0f)); // just above the unit
+	}
+	if (HasActorBegunPlay())
+	{
+		DrawHealthLabels(LabelSpots);
 	}
 
 	if (const CivSim::Unit* Selected = State.FindUnit(Game->Selected))

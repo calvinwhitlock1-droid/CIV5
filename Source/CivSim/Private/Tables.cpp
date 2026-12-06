@@ -214,12 +214,14 @@ bool ParseFeatureTable(const std::string& CsvText, RuleTables& InOutTables, std:
 bool ParseUnitTypeTable(const std::string& CsvText, RuleTables& InOutTables, std::string& OutError)
 {
     return ParseNamedTable(CsvText,
-        {"name", "max_movement", "ignores_terrain_cost", "combat", "cost", "min_city_size", "food_builds", "founds_city"},
+        {"name", "max_movement", "ignores_terrain_cost", "combat", "cost", "min_city_size", "food_builds", "founds_city",
+            "combat_strength", "max_health"},
         InOutTables.UnitTypes,
         [](const std::vector<int32_t>& V, UnitTypeRule& R)
         {
-            R = UnitTypeRule{V[0], V[1] == 1, V[2] == 1, V[3], V[4], V[5] == 1, V[6] == 1};
-            return V[0] >= 0 && IsFlag(V[1]) && IsFlag(V[2]) && V[3] >= 0 && V[4] >= 0 && IsFlag(V[5]) && IsFlag(V[6]);
+            R = UnitTypeRule{V[0], V[1] == 1, V[2] == 1, V[3], V[4], V[5] == 1, V[6] == 1, V[7], V[8]};
+            return V[0] >= 0 && IsFlag(V[1]) && IsFlag(V[2]) && V[3] >= 0 && V[4] >= 0 && IsFlag(V[5]) && IsFlag(V[6])
+                && V[7] >= 0 && V[8] > 0;
         },
         OutError);
 }
@@ -269,6 +271,9 @@ bool ParseConstantsTable(const std::string& CsvText, RuleTables& InOutTables, st
         {"influence_distance_weight", &C.InfluenceDistanceWeight},
         {"influence_water_cost", &C.InfluenceWaterCost},
         {"influence_yield_bonus", &C.InfluenceYieldBonus},
+        {"attack_move_cost", &C.AttackMoveCost},
+        {"combat_base_damage", &C.CombatBaseDamage},
+        {"combat_min_damage", &C.CombatMinDamage},
     };
 
     std::map<std::string, int32_t> Values;

@@ -175,6 +175,7 @@ UnitId SpawnUnit(const RuleTables& Rules, GameState& State, PlayerId Owner, cons
     NewUnit.Type = Type;
     NewUnit.Position = Position;
     NewUnit.MovementRemaining = FullMovement(Rules, State.Map, Type, Position);
+    NewUnit.Health = Rules.FindUnitType(Type)->MaxHealth;
     State.Units.push_back(NewUnit);
     return NextId;
 }
