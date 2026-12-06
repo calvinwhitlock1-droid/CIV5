@@ -1,0 +1,5 @@
+# Buildings. Spec: Docs/specs/city.md
+# capital_only: 1 = given to a player's first city and cannot be built
+name,cost,food,production,gold,culture,capital_only
+Palace,0,0,3,3,1,1
+Monument,40,0,0,0,2,0

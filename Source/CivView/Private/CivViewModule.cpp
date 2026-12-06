@@ -8,4 +8,4 @@ void FCivViewModule::ShutdownModule()
 {
 }
 
-IMPLEMENT_MODULE(FCivViewModule, CivView);
+IMPLEMENT_PRIMARY_GAME_MODULE(FCivViewModule, CivView, "CIV5");

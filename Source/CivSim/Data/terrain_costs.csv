@@ -1,0 +1,16 @@
+# Terrain table. Specs: Docs/specs/terrain-move-cost.md and Docs/specs/city.md
+# move_cost: movement points to enter the tile (ignored when passable is 0)
+# passable: 0 = nothing may enter
+# water: 0 land, 1 shallow water, 2 deep water
+# food, production, gold: tile yields without a feature
+# influence_cost: makes culture acquire the tile later
+name,move_cost,passable,water,food,production,gold,influence_cost
+Grassland,1,1,0,2,0,0,1
+Plains,1,1,0,1,1,0,1
+Desert,1,1,0,0,0,0,2
+Tundra,1,1,0,1,0,0,2
+Snow,1,1,0,0,0,0,2
+Hills,2,1,0,0,2,0,0
+Mountain,0,0,0,0,0,0,0
+Coast,1,1,1,1,0,1,2
+Ocean,1,1,2,1,0,1,3

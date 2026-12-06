@@ -8,6 +8,6 @@ public class CIV5EditorTarget : TargetRules
 		Type = TargetType.Editor;
 		DefaultBuildSettings = BuildSettingsVersion.Latest;
 		IncludeOrderVersion = EngineIncludeOrderVersion.Latest;
-		ExtraModuleNames.AddRange(new string[] { "CivSim", "CivView" });
+		ExtraModuleNames.AddRange(new string[] { "CivView" });
 	}
 }

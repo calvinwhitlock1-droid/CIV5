@@ -8,6 +8,6 @@ public class CIV5Target : TargetRules
 		Type = TargetType.Game;
 		DefaultBuildSettings = BuildSettingsVersion.Latest;
 		IncludeOrderVersion = EngineIncludeOrderVersion.Latest;
-		ExtraModuleNames.AddRange(new string[] { "CivSim", "CivView" });
+		ExtraModuleNames.AddRange(new string[] { "CivView" });
 	}
 }
