@@ -108,6 +108,8 @@ ACivViewBoardActor::ACivViewBoardActor()
 	SetRootComponent(Root);
 
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> CylinderAsset(TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
+	// Flat-topped hexagonal prism: 100 units corner to corner and 100 tall, centred.
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> HexAsset(TEXT("/Game/CivView/SM_HexTile.SM_HexTile"));
 	static ConstructorHelpers::FObjectFinder<UMaterialInterface> MaterialAsset(TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
 	BaseMaterial = MaterialAsset.Object;
 
@@ -115,7 +117,7 @@ ACivViewBoardActor::ACivViewBoardActor()
 	{
 		UInstancedStaticMeshComponent* Component = CreateDefaultSubobject<UInstancedStaticMeshComponent>(*FString::Printf(TEXT("Batch%d"), Slot));
 		Component->SetupAttachment(Root);
-		Component->SetStaticMesh(CylinderAsset.Object);
+		Component->SetStaticMesh(Slot < TerrainSlotCount ? HexAsset.Object : CylinderAsset.Object);
 		Component->SetMaterial(0, BaseMaterial);
 		BatchComponents.Add(Component);
 	}
@@ -146,9 +148,9 @@ void ACivViewBoardActor::RebuildBoard()
 		UE_LOG(LogCivView, Error, TEXT("Cannot load rule tables from %s: %s"), *Folder, UTF8_TO_TCHAR(Error.c_str()));
 		return;
 	}
-	if (!BaseMaterial || BatchComponents.Num() != SlotCount || !BatchComponents[0]->GetStaticMesh())
+	if (!BaseMaterial || BatchComponents.Num() != SlotCount || !BatchComponents[0]->GetStaticMesh() || !BatchComponents[TerrainSlotCount]->GetStaticMesh())
 	{
-		UE_LOG(LogCivView, Error, TEXT("Engine basic shape assets are missing"));
+		UE_LOG(LogCivView, Error, TEXT("Board mesh or material assets are missing"));
 		return;
 	}
 
@@ -162,8 +164,9 @@ void ACivViewBoardActor::RebuildBoard()
 		return FVector(1.5f * Size * C.Q, Sqrt3 * Size * (C.R + C.Q / 2.0f), 0.0f);
 	};
 
-	// Basic cylinder is 100 units across and 100 units tall, centred on its origin.
-	const FVector TileScale(Size * 0.9f / 100.0f, Size * 0.9f / 100.0f, 0.1f);
+	// Both meshes are 100 units across and 100 units tall, centred on their origin.
+	// A hex of corner radius Size is 2 * Size across; 0.97 leaves a thin seam between tiles.
+	const FVector TileScale(Size * 0.97f / 50.0f, Size * 0.97f / 50.0f, 0.1f);
 	const FVector UnitScale(Size * 0.5f / 100.0f, Size * 0.5f / 100.0f, 0.6f);
 
 	TArray<FSlotBatch> Batches;
