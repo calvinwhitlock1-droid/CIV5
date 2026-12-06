@@ -1,5 +1,7 @@
 #include "CivSim/Units.h"
 
+#include "CivSim/Visibility.h"
+
 namespace CivSim {
 
 Unit* GameState::FindUnit(UnitId Id)
@@ -177,6 +179,7 @@ UnitId SpawnUnit(const RuleTables& Rules, GameState& State, PlayerId Owner, cons
     NewUnit.MovementRemaining = FullMovement(Rules, State.Map, Type, Position);
     NewUnit.Health = Rules.FindUnitType(Type)->MaxHealth;
     State.Units.push_back(NewUnit);
+    RevealFrom(State, Owner, Position, Rules.FindUnitType(Type)->Sight);
     return NextId;
 }
 

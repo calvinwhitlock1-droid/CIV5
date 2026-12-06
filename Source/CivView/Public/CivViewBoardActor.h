@@ -13,6 +13,7 @@ class UCameraComponent;
 class UInstancedStaticMeshComponent;
 class UMaterialInterface;
 class UTextRenderComponent;
+struct EVisibility;
 struct FCivViewGame;
 namespace CivSim
 {
@@ -58,9 +59,10 @@ public:
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
-	// What the human's left click on the tile at axial (Q, R) does: select or deselect one of
-	// the active player's units there, otherwise attack the enemy unit there with the
-	// selected unit, or move the selected unit to it.
+	// What the human's left click on the tile at axial (Q, R) does. One of the active player's
+	// units there is selected; clicking it again selects their city under it, or nothing.
+	// Their empty city is selected unless the selected unit can move there. Otherwise the
+	// selected unit attacks the enemy there or moves there.
 	UFUNCTION(BlueprintCallable, Category = "Play")
 	void ClickTile(int32 Q, int32 R);
 
@@ -86,6 +88,14 @@ public:
 	// Stored production is discarded. Returns false, logs why and changes nothing otherwise.
 	UFUNCTION(BlueprintCallable, Category = "Play")
 	bool CycleCityBuild(int32 CityId);
+
+	// Testing aid: logs what the selection panel says.
+	UFUNCTION(BlueprintCallable, Category = "Debug")
+	void LogPanel() const;
+
+	// Testing aid: logs what each player sees and what is drawn.
+	UFUNCTION(BlueprintCallable, Category = "Debug")
+	void LogVisibility() const;
 
 	// Testing aid: places a unit on the given tile, or the nearest tile the rules allow.
 	UFUNCTION(BlueprintCallable, Category = "Debug")
@@ -145,9 +155,24 @@ private:
 	// Shows Texts at Spots using the pooled text components in Pool, hiding any left over.
 	void DrawLabels(TArray<TObjectPtr<UTextRenderComponent>>& Pool, const TArray<FVector>& Spots, const TArray<FString>& Texts);
 
+	// Fog of war (CivViewBoardFog.cpp). The player whose view is on screen; 0 shows everything.
+	int32 ViewPlayer() const;
+	// True when the tile is in that player's sight.
+	bool CanView(int32 Q, int32 R) const;
+	// Shows a message about OwnerId's thing on (Q, R) only if the viewer may know; always logs it.
+	void ReportAbout(int32 OwnerId, int32 Q, int32 R, const FString& Message, bool bRejected = false) const;
+	// How many tiles and units are drawn, for LogVisibility.
+	void LogDrawnBoard() const;
+
 	// City production (CivViewBoardCities.cpp).
 	void StartCityBuilds();
-	void CycleActiveCityBuilds();
+	void CycleSelectedCityBuild();
+	void SelectCity(int32 CityId);
+
+	// Selection panel (CivViewBoardPanel.cpp).
+	FText SelectionText() const;
+	EVisibility BuildButtonVisibility() const;
+	FReply OnBuildClicked();
 	void ReportCityTurns(const std::vector<CivSim::CityTurnResult>& Results);
 
 	// Turn flow and the turn panel (CivViewBoardTurns.cpp).

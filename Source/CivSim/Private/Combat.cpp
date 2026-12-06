@@ -1,5 +1,7 @@
 #include "CivSim/Combat.h"
 
+#include "CivSim/Visibility.h"
+
 #include <algorithm>
 #include <cmath>
 
@@ -107,9 +109,11 @@ bool TryAttack(const RuleTables& Rules, GameState& State, UnitId AttackerId, Hex
     OutResult.bDefenderDestroyed = Defender->Health == 0;
     if (OutResult.bDefenderDestroyed)
     {
+        const PlayerId Loser = Defender->Owner;
         State.Units.erase(std::remove_if(State.Units.begin(), State.Units.end(),
                               [DefenderId](const Unit& U) { return U.Id == DefenderId; }),
             State.Units.end());
+        UpdateVisibility(Rules, State, Loser);
     }
     return true;
 }

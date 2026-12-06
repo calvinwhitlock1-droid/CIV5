@@ -12,5 +12,6 @@
 #include "../../CivSim/Private/Map.cpp"
 #include "../../CivSim/Private/Tables.cpp"
 #include "../../CivSim/Private/Units.cpp"
+#include "../../CivSim/Private/Visibility.cpp"
 #include "../../CivSim/Private/Movement.cpp"
 #include "../../CivSim/Private/TurnLoop.cpp"

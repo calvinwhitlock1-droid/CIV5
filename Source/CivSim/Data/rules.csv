@@ -35,3 +35,5 @@ combat_base_damage,30
 combat_min_damage,1
 # City production (Docs/specs/city.md): a flat amount a turn, or 0 to use tile yields
 city_flat_production,2
+# Sight (Docs/specs/visibility.md)
+city_sight_radius,3

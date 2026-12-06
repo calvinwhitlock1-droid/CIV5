@@ -52,6 +52,7 @@ struct CIVSIM_API UnitTypeRule
     bool bFoundsCities = false;
     int32_t CombatStrength = 0; // 0: cannot attack or be attacked
     int32_t MaxHealth = 0;      // health a new unit has
+    int32_t Sight = 0;          // tiles this far away are in sight
 };
 
 struct CIVSIM_API BuildingRule
@@ -98,6 +99,7 @@ struct CIVSIM_API RuleConstants
     int32_t AttackMoveCost = 0;                // movement points an attack spends, or all that is left
     int32_t CombatBaseDamage = 0;              // damage between equal strengths
     int32_t CombatMinDamage = 0;
+    int32_t CitySightRadius = 0;
     int32_t CityFlatProduction = 0;            // production a city adds each turn; 0 takes it from tile yields
 };
 

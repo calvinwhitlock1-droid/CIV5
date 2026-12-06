@@ -32,11 +32,11 @@ inline CivSim::RuleTables MakeTestRules()
     {
         Fail(__FILE__, __LINE__, "fixture feature table: " + Error);
     }
-    if (!CivSim::ParseUnitTypeTable("name,max_movement,ignores_terrain_cost,combat,cost,min_city_size,food_builds,founds_city,combat_strength,max_health\n"
-                                    "Warrior,2,0,1,40,0,0,0,8,100\n"
-                                    "Scout,3,0,1,25,0,0,0,5,100\n"
-                                    "Pathfinder,2,1,1,25,0,0,0,5,100\n"
-                                    "Settler,2,0,0,106,2,1,1,0,100\n",
+    if (!CivSim::ParseUnitTypeTable("name,max_movement,ignores_terrain_cost,combat,cost,min_city_size,food_builds,founds_city,combat_strength,max_health,sight\n"
+                                    "Warrior,2,0,1,40,0,0,0,8,100,2\n"
+                                    "Scout,3,0,1,25,0,0,0,5,100,2\n"
+                                    "Pathfinder,2,1,1,25,0,0,0,5,100,2\n"
+                                    "Settler,2,0,0,106,2,1,1,0,100,2\n",
                                     Rules, Error))
     {
         Fail(__FILE__, __LINE__, "fixture unit table: " + Error);
@@ -48,6 +48,7 @@ inline CivSim::RuleTables MakeTestRules()
     Rules.Constants.CombatBaseDamage = 30;
     Rules.Constants.CombatMinDamage = 1;
     Rules.Constants.CityFlatProduction = 0;
+    Rules.Constants.CitySightRadius = 3;
     return Rules;
 }
 

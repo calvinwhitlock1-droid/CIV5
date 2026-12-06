@@ -1,5 +1,7 @@
 #include "CivSim/Cities.h"
 
+#include "CivSim/Visibility.h"
+
 #include <algorithm>
 #include <cmath>
 #include <set>
@@ -197,6 +199,7 @@ CityId FoundCity(const RuleTables& Rules, GameState& State, UnitId SettlerId, st
                           [SettlerId](const Unit& U) { return U.Id == SettlerId; }),
         State.Units.end());
     State.Cities.push_back(NewCity);
+    UpdateVisibility(Rules, State, Owner);
     return NewCity.Id;
 }
 

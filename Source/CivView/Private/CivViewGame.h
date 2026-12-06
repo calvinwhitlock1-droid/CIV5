@@ -28,4 +28,5 @@ struct FCivViewGame
 	CivSim::RuleTables Rules;
 	CivSim::GameState State;
 	CivSim::UnitId Selected = CivSim::NoUnit;
+	CivSim::CityId SelectedCity = CivSim::NoCity; // never set together with Selected
 };

@@ -1,6 +1,7 @@
 #include "CivSim/TurnLoop.h"
 
 #include "CivSim/Cities.h"
+#include "CivSim/Visibility.h"
 
 namespace CivSim {
 
@@ -65,6 +66,7 @@ bool EndTurn(const RuleTables& Rules, GameState& State, std::string& OutError,
             }
         }
     }
+    UpdateVisibility(Rules, State, NextOwner);
     return true;
 }
 

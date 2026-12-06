@@ -58,13 +58,13 @@ CIVSIM_TEST(Tables_ParseUnitTypes_ReadsMaxMovement)
 {
     RuleTables Rules;
     std::string Error;
-    CHECK(ParseUnitTypeTable("name,max_movement,ignores_terrain_cost,combat,cost,min_city_size,food_builds,founds_city,combat_strength,max_health\nScout,3,1,1,25,0,0,0,5,100\n", Rules, Error));
+    CHECK(ParseUnitTypeTable("name,max_movement,ignores_terrain_cost,combat,cost,min_city_size,food_builds,founds_city,combat_strength,max_health,sight\nScout,3,1,1,25,0,0,0,5,100,2\n", Rules, Error));
     const UnitTypeRule* Scout = Rules.FindUnitType("Scout");
     CHECK(Scout != nullptr);
     CHECK_EQ(Scout->MaxMovement, 3);
     CHECK(Scout->bIgnoresTerrainCost);
     CHECK(Rules.FindUnitType("Tank") == nullptr);
-    CHECK(!ParseUnitTypeTable("name,max_movement,ignores_terrain_cost,combat,cost,min_city_size,food_builds,founds_city,combat_strength,max_health\nTank,3,2,1,25,0,0,0,5,100\n", Rules, Error));
+    CHECK(!ParseUnitTypeTable("name,max_movement,ignores_terrain_cost,combat,cost,min_city_size,food_builds,founds_city,combat_strength,max_health,sight\nTank,3,2,1,25,0,0,0,5,100,2\n", Rules, Error));
 }
 
 CIVSIM_TEST(Tables_LoadShippedData_ParsesAndContainsExpectedRows)

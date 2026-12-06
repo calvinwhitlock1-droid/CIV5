@@ -215,13 +215,13 @@ bool ParseUnitTypeTable(const std::string& CsvText, RuleTables& InOutTables, std
 {
     return ParseNamedTable(CsvText,
         {"name", "max_movement", "ignores_terrain_cost", "combat", "cost", "min_city_size", "food_builds", "founds_city",
-            "combat_strength", "max_health"},
+            "combat_strength", "max_health", "sight"},
         InOutTables.UnitTypes,
         [](const std::vector<int32_t>& V, UnitTypeRule& R)
         {
-            R = UnitTypeRule{V[0], V[1] == 1, V[2] == 1, V[3], V[4], V[5] == 1, V[6] == 1, V[7], V[8]};
+            R = UnitTypeRule{V[0], V[1] == 1, V[2] == 1, V[3], V[4], V[5] == 1, V[6] == 1, V[7], V[8], V[9]};
             return V[0] >= 0 && IsFlag(V[1]) && IsFlag(V[2]) && V[3] >= 0 && V[4] >= 0 && IsFlag(V[5]) && IsFlag(V[6])
-                && V[7] >= 0 && V[8] > 0;
+                && V[7] >= 0 && V[8] > 0 && V[9] >= 0;
         },
         OutError);
 }
@@ -275,6 +275,7 @@ bool ParseConstantsTable(const std::string& CsvText, RuleTables& InOutTables, st
         {"combat_base_damage", &C.CombatBaseDamage},
         {"combat_min_damage", &C.CombatMinDamage},
         {"city_flat_production", &C.CityFlatProduction},
+        {"city_sight_radius", &C.CitySightRadius},
     };
 
     std::map<std::string, int32_t> Values;

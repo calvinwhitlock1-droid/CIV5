@@ -9,6 +9,7 @@
 #include "CivSim/Tables.h"
 
 #include <cstdint>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -28,6 +29,8 @@ struct CIVSIM_API Player
     bool bBridgesRivers = false; // roads carry units over rivers without the penalty
     bool bFasterRoads = false;
     int32_t Gold = 0;
+    std::set<HexCoord> Visible = {};  // tiles in sight now (CivSim/Visibility.h)
+    std::set<HexCoord> Explored = {}; // tiles that have ever been in sight
 };
 
 struct CIVSIM_API Unit

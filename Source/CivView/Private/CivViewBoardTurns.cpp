@@ -63,6 +63,7 @@ void ACivViewBoardActor::AdvanceTurn()
 		return;
 	}
 	Game->Selected = CivSim::NoUnit;
+	Game->SelectedCity = CivSim::NoCity;
 	BeginTurn();
 	ReportCityTurns(Cities);
 	DrawGame();
@@ -129,9 +130,19 @@ void ACivViewBoardActor::ShowTurnPanel()
 						SNew(STextBlock).Text(FText::FromString(TEXT("End Turn (Enter)")))
 					]
 				]
+				+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 12.0f, 0.0f, 0.0f)
+				[
+					SNew(STextBlock).Text_UObject(this, &ACivViewBoardActor::SelectionText)
+				]
 				+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 8.0f, 0.0f, 0.0f)
 				[
-					SNew(STextBlock).Text(FText::FromString(TEXT("B: change what your city builds")))
+					SNew(SButton)
+					.IsFocusable(false)
+					.Visibility_UObject(this, &ACivViewBoardActor::BuildButtonVisibility)
+					.OnClicked_UObject(this, &ACivViewBoardActor::OnBuildClicked)
+					[
+						SNew(STextBlock).Text(FText::FromString(TEXT("Change build (B)")))
+					]
 				]
 			]
 		];

@@ -33,6 +33,8 @@ Unit types and their movement allowance; spawning a unit; moving a unit along it
 
 The `combat_strength` and `max_health` columns are described in [combat.md](combat.md).
 
+The `sight` column is described in [visibility.md](visibility.md).
+
 ## Table format
 
 - The header must match the columns above.

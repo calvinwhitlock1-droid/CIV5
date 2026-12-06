@@ -6,8 +6,9 @@
 # food_builds: 1 = surplus food counts as production while building it
 # combat_strength: used when attacking and defending (0 = cannot fight)
 # max_health: health of a new unit
-name,max_movement,ignores_terrain_cost,combat,cost,min_city_size,food_builds,founds_city,combat_strength,max_health
-Warrior,2,0,1,40,0,0,0,8,100
-Scout,2,1,1,25,0,0,0,5,100
-Settler,2,0,0,106,2,1,1,0,100
-Worker,2,0,0,70,0,0,0,0,100
+# sight: how many tiles away the unit sees
+name,max_movement,ignores_terrain_cost,combat,cost,min_city_size,food_builds,founds_city,combat_strength,max_health,sight
+Warrior,2,0,1,40,0,0,0,8,100,2
+Scout,2,1,1,25,0,0,0,5,100,2
+Settler,2,0,0,106,2,1,1,0,100,2
+Worker,2,0,0,70,0,0,0,0,100,2

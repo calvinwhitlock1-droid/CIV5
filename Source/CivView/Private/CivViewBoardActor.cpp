@@ -8,6 +8,7 @@
 #include "CivSim/Tables.h"
 #include "CivSim/TurnLoop.h"
 #include "CivSim/Units.h"
+#include "CivSim/Visibility.h"
 
 #include "Camera/CameraComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
@@ -36,7 +37,12 @@ namespace
 	constexpr int32 CitySlot = 11; // 11, 12: cities and borders of owners 1 and 2
 	constexpr int32 SelectSlot = 13; // under the selected unit
 	constexpr int32 ReachSlot = 14;  // tiles it can move to
-	constexpr int32 SlotCount = 15;
+	constexpr int32 KindCount = 15;
+	// Fog of war: a black tile for the unseen, and a dimmed copy of every kind for the explored.
+	constexpr int32 UnseenSlot = KindCount;
+	constexpr int32 DimOffset = KindCount + 1;
+	constexpr int32 SlotCount = DimOffset + KindCount;
+	constexpr float DimFactor = 0.25f;
 	const char* const TerrainNames[TerrainSlotCount] = {"Grassland", "Plains", "Hills", "Mountain", "Coast", "Ocean"};
 
 	// Presentation only: colours per slot. Rules never read these.
@@ -60,6 +66,15 @@ namespace
 		case ReachSlot: return FLinearColor(1.00f, 1.00f, 1.00f);
 		default: return FLinearColor(1.00f, 0.45f, 0.00f); // owner 2 cities and borders
 		}
+	}
+
+	FLinearColor DrawColor(int32 Slot)
+	{
+		if (Slot == UnseenSlot)
+		{
+			return FLinearColor(0.005f, 0.005f, 0.008f);
+		}
+		return Slot < DimOffset ? SlotColor(Slot) : SlotColor(Slot - DimOffset) * DimFactor;
 	}
 
 	int32 TerrainSlot(const std::string& Terrain)
@@ -215,15 +230,16 @@ ACivViewBoardActor::ACivViewBoardActor()
 		UInstancedStaticMeshComponent* Component = CreateDefaultSubobject<UInstancedStaticMeshComponent>(*FString::Printf(TEXT("Draw%d"), Slot));
 		Component->SetupAttachment(Root);
 		UStaticMesh* Mesh = CubeAsset.Object;
-		if (Slot < TerrainSlotCount || Slot == SelectSlot)
+		const int32 Kind = Slot >= DimOffset ? Slot - DimOffset : Slot;
+		if (Kind < TerrainSlotCount || Kind == SelectSlot || Slot == UnseenSlot)
 		{
 			Mesh = HexAsset.Object;
 		}
-		else if (Slot == ForestSlot)
+		else if (Kind == ForestSlot)
 		{
 			Mesh = ConeAsset.Object;
 		}
-		else if (Slot == UnitSlot || Slot == UnitSlot + 1 || Slot == ReachSlot)
+		else if (Kind == UnitSlot || Kind == UnitSlot + 1 || Kind == ReachSlot)
 		{
 			Mesh = CylinderAsset.Object;
 		}
@@ -342,6 +358,17 @@ void ACivViewBoardActor::DrawGame()
 	{
 		Batches[Slot].Transforms.Add(FTransform(FRotator(0.0f, Yaw, 0.0f).Quaternion(), Location, Scale));
 	};
+	// What the player on screen knows of a tile. Without a viewer everything is in sight.
+	const int32 Viewer = ViewPlayer();
+	const auto See = [&State, Viewer](CivSim::HexCoord C)
+	{
+		return Viewer == 0 ? CivSim::Visibility::Visible : CivSim::TileVisibility(State, Viewer, C);
+	};
+	// The slot for something remembered or in sight.
+	const auto Lit = [](int32 Slot, CivSim::Visibility Seen)
+	{
+		return Seen == CivSim::Visibility::Visible ? Slot : Slot + DimOffset;
+	};
 	// A flat bar on the tile surface, long along or across the line towards a neighbour.
 	const auto Bar = [&Place, Size](int32 Slot, const FVector& From, const FVector& To, float Fraction, float Z,
 		float Along, float Across)
@@ -366,11 +393,13 @@ void ACivViewBoardActor::DrawGame()
 			const CivSim::HexCoord Coord{Q, R};
 			const CivSim::Tile* Tile = State.Map.TileAt(Coord);
 			const FVector Centre = ToWorld(Coord);
-			Place(TerrainSlot(Tile->Terrain), Centre + FVector(0.0f, 0.0f, 5.0f), TileScale); // 10 units thick
+			const CivSim::Visibility Seen = See(Coord);
+			const bool bKnown = Seen != CivSim::Visibility::Unseen;
+			Place(bKnown ? Lit(TerrainSlot(Tile->Terrain), Seen) : UnseenSlot, Centre + FVector(0.0f, 0.0f, 5.0f), TileScale); // 10 units thick
 
-			if (!Tile->Feature.empty())
+			if (bKnown && !Tile->Feature.empty())
 			{
-				Place(ForestSlot, Centre + FVector(-Size * 0.25f, Size * 0.2f, 25.0f), FVector(Size * 0.6f / 100.0f, Size * 0.6f / 100.0f, 0.3f));
+				Place(Lit(ForestSlot, Seen), Centre + FVector(-Size * 0.25f, Size * 0.2f, 25.0f), FVector(Size * 0.6f / 100.0f, Size * 0.6f / 100.0f, 0.3f));
 			}
 
 			const CivSim::PlayerId Holder = TileOwner(Coord);
@@ -381,16 +410,21 @@ void ACivViewBoardActor::DrawGame()
 				// Shared sides and road links are drawn once, from the tile that sees them as east or north.
 				if ((Tile->RiverEdges & (1 << Side)) != 0 && (Side < 3 || !State.Map.Contains(Neighbors[Side])))
 				{
-					Bar(RiverSlot, Centre, Next, 0.5f, 12.0f, 0.18f, 1.05f);
+					// A river runs between two tiles: knowing either one shows it.
+					const CivSim::Visibility Best = FMath::Max(Seen, See(Neighbors[Side]));
+					if (Best != CivSim::Visibility::Unseen)
+					{
+						Bar(Lit(RiverSlot, Best), Centre, Next, 0.5f, 12.0f, 0.18f, 1.05f);
+					}
 				}
 				const CivSim::Tile* Other = State.Map.TileAt(Neighbors[Side]);
-				if (Side < 3 && Tile->bRoad && Other && Other->bRoad)
+				if (Side < 3 && Tile->bRoad && Other && Other->bRoad && bKnown && See(Neighbors[Side]) != CivSim::Visibility::Unseen)
 				{
-					Bar(RoadSlot, Centre, Next, 0.5f, 13.0f, 1.75f, 0.14f);
+					Bar(Lit(RoadSlot, FMath::Min(Seen, See(Neighbors[Side]))), Centre, Next, 0.5f, 13.0f, 1.75f, 0.14f);
 				}
-				if (Holder != 0 && TileOwner(Neighbors[Side]) != Holder)
+				if (bKnown && Holder != 0 && TileOwner(Neighbors[Side]) != Holder)
 				{
-					Bar(CitySlot + OwnerOffset(Holder), Centre, Next, 0.42f, 14.0f, 0.09f, 0.92f);
+					Bar(Lit(CitySlot + OwnerOffset(Holder), Seen), Centre, Next, 0.42f, 14.0f, 0.09f, 0.92f);
 				}
 			}
 		}
@@ -398,14 +432,23 @@ void ACivViewBoardActor::DrawGame()
 
 	for (const CivSim::City& City : State.Cities)
 	{
-		Place(CitySlot + OwnerOffset(City.Owner), ToWorld(City.Position) + FVector(0.0f, 0.0f, 35.0f),
-			FVector(Size * 0.8f / 100.0f, Size * 0.8f / 100.0f, 0.5f));
+		const CivSim::Visibility Seen = See(City.Position);
+		if (Seen != CivSim::Visibility::Unseen)
+		{
+			Place(Lit(CitySlot + OwnerOffset(City.Owner), Seen), ToWorld(City.Position) + FVector(0.0f, 0.0f, 35.0f),
+				FVector(Size * 0.8f / 100.0f, Size * 0.8f / 100.0f, 0.5f));
+		}
 	}
 
 	TArray<FVector> LabelSpots;
 	TArray<FString> LabelTexts;
 	for (const CivSim::Unit& Unit : State.Units)
 	{
+		// Other players' units exist on screen only while in sight.
+		if (Unit.Owner != Viewer && See(Unit.Position) != CivSim::Visibility::Visible)
+		{
+			continue;
+		}
 		const CivSim::UnitTypeRule* Type = Rules.FindUnitType(Unit.Type);
 		const bool bCombat = !Type || Type->bCombat;
 		FVector Location = ToWorld(Unit.Position);
@@ -425,6 +468,10 @@ void ACivViewBoardActor::DrawGame()
 		TArray<FString> CityTexts;
 		for (const CivSim::City& City : State.Cities)
 		{
+			if (City.Owner != Viewer && See(City.Position) != CivSim::Visibility::Visible)
+			{
+				continue;
+			}
 			// Towards the bottom of the screen, clear of a unit standing on the city.
 			CitySpots.Add(ToWorld(City.Position) + FVector(0.0f, Size * 0.65f, 95.0f));
 			CityTexts.Add(CivView::CityBuildText(Rules, City));
@@ -438,12 +485,18 @@ void ACivViewBoardActor::DrawGame()
 			FVector(Size * 0.9f / 50.0f, Size * 0.9f / 50.0f, 0.012f));
 		for (const CivSim::HexCoord Coord : CivSim::ReachableTiles(Rules, State, Selected->Id))
 		{
-			if (Coord != Selected->Position)
+			if (Coord != Selected->Position && See(Coord) != CivSim::Visibility::Unseen)
 			{
 				Place(ReachSlot, ToWorld(Coord) + FVector(0.0f, 0.0f, TileTop + 7.0f),
 					FVector(Size * 0.3f / 100.0f, Size * 0.3f / 100.0f, 0.03f));
 			}
 		}
+	}
+
+	if (const CivSim::City* Selected = State.FindCity(Game->SelectedCity))
+	{
+		Place(SelectSlot, ToWorld(Selected->Position) + FVector(0.0f, 0.0f, TileTop + 0.6f),
+			FVector(Size * 0.9f / 50.0f, Size * 0.9f / 50.0f, 0.012f));
 	}
 
 	for (int32 Slot = 0; Slot < SlotCount; ++Slot)
@@ -460,9 +513,27 @@ void ACivViewBoardActor::DrawGame()
 			Dynamic = UMaterialInstanceDynamic::Create(BaseMaterial, this);
 			Component->SetMaterial(0, Dynamic);
 		}
-		Dynamic->SetVectorParameterValue(TEXT("Color"), SlotColor(Slot));
+		Dynamic->SetVectorParameterValue(TEXT("Color"), DrawColor(Slot));
 		Component->AddInstances(Batches[Slot].Transforms, false);
 	}
+}
+
+void ACivViewBoardActor::LogDrawnBoard() const
+{
+	if (BatchComponents.Num() != SlotCount)
+	{
+		return;
+	}
+	const auto Count = [this](int32 Slot) { return BatchComponents[Slot]->GetInstanceCount(); };
+	int32 Lit = 0;
+	int32 Dimmed = 0;
+	for (int32 Slot = 0; Slot < TerrainSlotCount; ++Slot)
+	{
+		Lit += Count(Slot);
+		Dimmed += Count(Slot + DimOffset);
+	}
+	UE_LOG(LogCivView, Log, TEXT("Screen shows player %d: %d tiles lit, %d dimmed, %d black; units drawn: %d of player 1, %d of player 2"),
+		ViewPlayer(), Lit, Dimmed, Count(UnseenSlot), Count(UnitSlot), Count(UnitSlot + 1));
 }
 
 void ACivViewBoardActor::DrawLabels(TArray<TObjectPtr<UTextRenderComponent>>& Pool, const TArray<FVector>& Spots, const TArray<FString>& Texts)

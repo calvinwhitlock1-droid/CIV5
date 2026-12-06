@@ -5,6 +5,7 @@
 #include "CivViewGame.h"
 
 #include "CivSim/Combat.h"
+#include "CivSim/Visibility.h"
 
 using CivView::Report;
 
@@ -25,6 +26,13 @@ bool ACivViewBoardActor::AttackUnit(int32 UnitId, int32 Q, int32 R)
 			: FString::Printf(TEXT("unit %d"), Id);
 	};
 	const CivSim::Unit* Attacker = State.FindUnit(UnitId);
+	// Nothing can be aimed at a tile the attacking player cannot see.
+	if (Attacker && State.Map.TileAt(Target)
+		&& CivSim::TileVisibility(State, Attacker->Owner, Target) != CivSim::Visibility::Visible)
+	{
+		Report(FString::Printf(TEXT("Cannot attack (%d, %d) with %s: that tile is out of sight"), Q, R, *Name(UnitId)), true);
+		return false;
+	}
 	const CivSim::Unit* Defender = Attacker ? CivSim::EnemyUnitAt(Game->Rules, State, Attacker->Owner, Target) : nullptr;
 	const FString AttackerName = Name(UnitId);
 	const FString DefenderName = Defender ? Name(Defender->Id) : FString();

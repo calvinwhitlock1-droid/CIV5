@@ -119,7 +119,8 @@ void ACivViewBoardActor::SpawnStartUnit(const FCivViewStartUnit& Start)
 
 	if (const CivSim::Unit* Unit = State.FindUnit(Id))
 	{
-		Report(FString::Printf(TEXT("Spawned %s for %s"), *Describe(*Unit), *PlayerLabel(Unit->Owner)));
+		ReportAbout(Unit->Owner, Unit->Position.Q, Unit->Position.R,
+			FString::Printf(TEXT("Spawned %s for %s"), *Describe(*Unit), *PlayerLabel(Unit->Owner)));
 	}
 	else
 	{
@@ -170,7 +171,7 @@ void ACivViewBoardActor::SetUpControls()
 	EnableInput(Controller);
 	InputComponent->BindKey(EKeys::LeftMouseButton, IE_Pressed, this, &ACivViewBoardActor::HandleClick);
 	InputComponent->BindKey(EKeys::Enter, IE_Pressed, this, &ACivViewBoardActor::EndTurn);
-	InputComponent->BindKey(EKeys::B, IE_Pressed, this, &ACivViewBoardActor::CycleActiveCityBuilds);
+	InputComponent->BindKey(EKeys::B, IE_Pressed, this, &ACivViewBoardActor::CycleSelectedCityBuild);
 }
 
 void ACivViewBoardActor::HandleClick()
@@ -212,12 +213,22 @@ void ACivViewBoardActor::ClickTile(int32 Q, int32 R)
 	const CivSim::HexCoord Coord{Q, R};
 	const CivSim::PlayerId Active = State.Players[State.ActivePlayerIndex].Id;
 
-	// Clicking one of the active player's units selects it, or deselects it again.
+	const CivSim::City* Here = CivSim::CityAt(State, Coord);
+	const CivSim::CityId OwnCity = Here && Here->Owner == Active ? Here->Id : CivSim::NoCity;
+
+	// Clicking one of the active player's units selects it. Clicking it again moves on to
+	// their city under it, or deselects.
 	for (const CivSim::Unit& Unit : State.Units)
 	{
 		if (Unit.Position == Coord && Unit.Owner == Active)
 		{
 			const bool bWasSelected = Game->Selected == Unit.Id;
+			if (bWasSelected && OwnCity != CivSim::NoCity)
+			{
+				SelectCity(OwnCity);
+				return;
+			}
+			Game->SelectedCity = CivSim::NoCity;
 			Game->Selected = bWasSelected ? CivSim::NoUnit : Unit.Id;
 			Report(FString::Printf(TEXT("%s %s"), bWasSelected ? TEXT("Deselected") : TEXT("Selected"), *Describe(Unit)));
 			DrawGame();
@@ -225,9 +236,18 @@ void ACivViewBoardActor::ClickTile(int32 Q, int32 R)
 		}
 	}
 
+	// An empty city of the active player: the selected unit moves in if it can, otherwise
+	// the city is selected.
+	if (OwnCity != CivSim::NoCity
+		&& !(State.FindUnit(Game->Selected) && CivSim::ComputeMovementCosts(Game->Rules, State, Game->Selected).count(Coord)))
+	{
+		SelectCity(OwnCity);
+		return;
+	}
+
 	if (State.FindUnit(Game->Selected))
 	{
-		if (CivSim::EnemyUnitAt(Game->Rules, State, Active, Coord))
+		if (CanView(Q, R) && CivSim::EnemyUnitAt(Game->Rules, State, Active, Coord))
 		{
 			AttackUnit(Game->Selected, Q, R);
 			return;
@@ -235,7 +255,13 @@ void ACivViewBoardActor::ClickTile(int32 Q, int32 R)
 		MoveUnit(Game->Selected, Q, R);
 		return;
 	}
-	if (const CivSim::Unit* Other = CivSim::UnitAt(State, Coord))
+	if (Game->SelectedCity != CivSim::NoCity)
+	{
+		Game->SelectedCity = CivSim::NoCity;
+		DrawGame();
+	}
+	const CivSim::Unit* Other = CivSim::UnitAt(State, Coord);
+	if (Other && CanView(Q, R))
 	{
 		Report(FString::Printf(TEXT("Cannot select that unit: it belongs to %s and it is %s's turn"),
 			*PlayerLabel(Other->Owner), *PlayerLabel(Active)), true);
@@ -265,14 +291,19 @@ bool ACivViewBoardActor::MoveUnit(int32 UnitId, int32 Q, int32 R)
 		return false;
 	}
 	const CivSim::HexCoord To{Q, R};
-	const FString Refusal = Unit->Position == To ? FString(TEXT("it is already there")) : MoveRefusal(*Game, *Unit, To);
+	FString Refusal = Unit->Position == To ? FString(TEXT("it is already there")) : MoveRefusal(*Game, *Unit, To);
+	// A reason must not give away what is on a tile the player cannot see.
+	if (!Refusal.IsEmpty() && State.Map.TileAt(To) && Unit->MovementRemaining > 0 && !CanView(Q, R))
+	{
+		Refusal = TEXT("it is out of sight and cannot be reached");
+	}
 	if (!Refusal.IsEmpty() || !CivSim::TryMoveUnit(Game->Rules, State, UnitId, To))
 	{
 		Report(FString::Printf(TEXT("Cannot move unit %d to (%d, %d): %s"), UnitId, Q, R,
 			Refusal.IsEmpty() ? TEXT("not allowed") : *Refusal), true);
 		return false;
 	}
-	Report(FString::Printf(TEXT("Moved %s"), *Describe(*State.FindUnit(UnitId))));
+	ReportAbout(Active, Q, R, FString::Printf(TEXT("Moved %s"), *Describe(*State.FindUnit(UnitId))));
 	DrawGame();
 	return true;
 }

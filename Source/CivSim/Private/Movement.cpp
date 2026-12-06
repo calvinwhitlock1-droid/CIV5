@@ -1,5 +1,7 @@
 #include "CivSim/Movement.h"
 
+#include "CivSim/Visibility.h"
+
 #include <algorithm>
 #include <functional>
 #include <queue>
@@ -173,6 +175,7 @@ bool TryMoveUnit(const RuleTables& Rules, GameState& State, UnitId MoverId, HexC
 
     Mover->MovementRemaining -= It->second;
     Mover->Position = Destination;
+    UpdateVisibility(Rules, State, Mover->Owner);
     return true;
 }
 

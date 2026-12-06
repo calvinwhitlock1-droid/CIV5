@@ -40,8 +40,8 @@ void ACivViewBoardActor::StartCityBuilds()
 			Report(FString::Printf(TEXT("City %d cannot build '%s': %s"), City.Id, *BuildChoices[0], UTF8_TO_TCHAR(Error.c_str())), true);
 			continue;
 		}
-		Report(FString::Printf(TEXT("City %d of %s at (%d, %d): %s"), City.Id, *PlayerLabel(City.Owner),
-			City.Position.Q, City.Position.R, *CivView::CityBuildText(Game->Rules, City)));
+		ReportAbout(City.Owner, City.Position.Q, City.Position.R, FString::Printf(TEXT("City %d of %s at (%d, %d): %s"),
+			City.Id, *PlayerLabel(City.Owner), City.Position.Q, City.Position.R, *CivView::CityBuildText(Game->Rules, City)));
 	}
 	DrawGame();
 }
@@ -78,7 +78,17 @@ bool ACivViewBoardActor::CycleCityBuild(int32 CityId)
 	return true;
 }
 
-void ACivViewBoardActor::CycleActiveCityBuilds()
+void ACivViewBoardActor::SelectCity(int32 CityId)
+{
+	// Selecting the selected city again deselects it.
+	const bool bWasSelected = Game->SelectedCity == CityId;
+	Game->Selected = CivSim::NoUnit;
+	Game->SelectedCity = bWasSelected ? CivSim::NoCity : CityId;
+	Report(FString::Printf(TEXT("%s city %d"), bWasSelected ? TEXT("Deselected") : TEXT("Selected"), CityId));
+	DrawGame();
+}
+
+void ACivViewBoardActor::CycleSelectedCityBuild()
 {
 	if (!Game)
 	{
@@ -89,14 +99,12 @@ void ACivViewBoardActor::CycleActiveCityBuilds()
 		Report(FString::Printf(TEXT("Not your turn: %s is playing"), *PlayerLabel(AiPlayer)), true);
 		return;
 	}
-	const CivSim::PlayerId Active = Game->State.Players[Game->State.ActivePlayerIndex].Id;
-	for (const CivSim::City& City : Game->State.Cities)
+	if (!Game->State.FindCity(Game->SelectedCity))
 	{
-		if (City.Owner == Active)
-		{
-			CycleCityBuild(City.Id);
-		}
+		Report(TEXT("Select one of your cities first (click it)"), true);
+		return;
 	}
+	CycleCityBuild(Game->SelectedCity);
 }
 
 void ACivViewBoardActor::ReportCityTurns(const std::vector<CivSim::CityTurnResult>& Results)
@@ -110,13 +118,13 @@ void ACivViewBoardActor::ReportCityTurns(const std::vector<CivSim::CityTurnResul
 		}
 		if (const CivSim::Unit* Unit = Game->State.FindUnit(Result.Built))
 		{
-			Report(FString::Printf(TEXT("Turn %d: city %d of %s completed %s %d at (%d, %d), owner %d; next: %s"),
+			ReportAbout(City->Owner, Unit->Position.Q, Unit->Position.R, FString::Printf(TEXT("Turn %d: city %d of %s completed %s %d at (%d, %d), owner %d; next: %s"),
 				Game->State.Turn, City->Id, *PlayerLabel(City->Owner), UTF8_TO_TCHAR(Unit->Type.c_str()), Unit->Id,
 				Unit->Position.Q, Unit->Position.R, Unit->Owner, *CivView::CityBuildText(Game->Rules, *City)));
 		}
 		else if (Result.bBlocked)
 		{
-			Report(FString::Printf(TEXT("Turn %d: city %d of %s is blocked: its finished %s waits for a free tile (%d production held)"),
+			ReportAbout(City->Owner, City->Position.Q, City->Position.R, FString::Printf(TEXT("Turn %d: city %d of %s is blocked: its finished %s waits for a free tile (%d production held)"),
 				Game->State.Turn, City->Id, *PlayerLabel(City->Owner), UTF8_TO_TCHAR(City->Producing.c_str()), City->Production), true);
 		}
 	}
