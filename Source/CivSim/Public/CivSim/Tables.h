@@ -20,6 +20,7 @@ struct CIVSIM_API TerrainRule
 struct CIVSIM_API UnitTypeRule
 {
     int32_t MaxMovement = 0; // movement points restored at the start of the owner's turn
+    bool bIgnoresTerrainCost = false; // every tile the unit may enter costs 1
 };
 
 struct CIVSIM_API RuleTables
@@ -33,7 +34,7 @@ struct CIVSIM_API RuleTables
 
 // Parse CSV text into Tables. Header must match exactly:
 //   terrain:    name,move_cost,passable
-//   unit types: name,max_movement
+//   unit types: name,max_movement,ignores_terrain_cost
 // Blank lines and lines starting with '#' are ignored. Duplicate names are errors.
 CIVSIM_API bool ParseTerrainTable(const std::string& CsvText, RuleTables& InOutTables, std::string& OutError);
 CIVSIM_API bool ParseUnitTypeTable(const std::string& CsvText, RuleTables& InOutTables, std::string& OutError);

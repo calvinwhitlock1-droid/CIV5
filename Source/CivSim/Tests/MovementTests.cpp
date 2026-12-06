@@ -107,6 +107,39 @@ CIVSIM_TEST(Movement_Costs_UseTerrainCostsAlongThePath)
     CHECK(Costs.find({6, 4}) == Costs.end());
 }
 
+CIVSIM_TEST(Movement_Costs_AnyPointsLeftAllowOneMoreTile)
+{
+    const RuleTables Rules = MakeTestRules();
+    GameState State = MakeTwoPlayerGame(8, 8);
+    State.Map.SetTerrain({6, 3}, "Hills"); // cost 2, reached with 1 point left via (5,3)
+    State.Map.SetTerrain({4, 5}, "Hills");
+    const UnitId Warrior = Spawn(Rules, State, 1, "Warrior", {4, 4}); // MP 2
+
+    CHECK_EQ(ComputeMovementCosts(Rules, State, Warrior).at({6, 3}), 2);
+
+    State.FindUnit(Warrior)->MovementRemaining = 1;
+    const auto Costs = ComputeMovementCosts(Rules, State, Warrior);
+    CHECK_EQ(Costs.at({4, 5}), 1);              // spends only what was left
+    CHECK(Costs.find({4, 6}) == Costs.end());   // and nothing beyond it
+    CHECK(TryMoveUnit(Rules, State, Warrior, {4, 5}));
+    CHECK_EQ(State.FindUnit(Warrior)->MovementRemaining, 0);
+}
+
+CIVSIM_TEST(Movement_Costs_UnitIgnoringTerrainPaysOnePerTile)
+{
+    const RuleTables Rules = MakeTestRules();
+    GameState State = MakeTwoPlayerGame(8, 8);
+    State.Map.SetTerrain({5, 4}, "Hills");
+    State.Map.SetTerrain({6, 4}, "Forest");
+    State.Map.SetTerrain({4, 3}, "Mountain");
+    const UnitId Pathfinder = Spawn(Rules, State, 1, "Pathfinder", {4, 4}); // MP 2
+
+    const auto Costs = ComputeMovementCosts(Rules, State, Pathfinder);
+    CHECK_EQ(Costs.at({5, 4}), 1);
+    CHECK_EQ(Costs.at({6, 4}), 2);
+    CHECK(Costs.find({4, 3}) == Costs.end()); // impassable stays impassable
+}
+
 CIVSIM_TEST(Movement_Costs_EnemyUnitBlocksPassage)
 {
     const RuleTables Rules = MakeTestRules();

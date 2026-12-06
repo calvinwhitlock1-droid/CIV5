@@ -1,6 +1,7 @@
 # Unit type table. Spec: Docs/specs/unit-movement.md
 # max_movement: movement points restored at the start of the owner's turn
-name,max_movement
-Warrior,2
-Scout,3
-Settler,2
+# ignores_terrain_cost: 1 = every tile the unit may enter costs 1
+name,max_movement,ignores_terrain_cost
+Warrior,2,0
+Scout,2,1
+Settler,2,0

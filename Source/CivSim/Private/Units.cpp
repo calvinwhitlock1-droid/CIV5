@@ -45,7 +45,9 @@ const Unit* GameState::FindUnit(UnitId Id) const
 UnitId SpawnUnit(const RuleTables& Rules, GameState& State, PlayerId Owner, const std::string& Type, HexCoord Position)
 {
     const UnitTypeRule* TypeRule = Rules.FindUnitType(Type);
-    if (!TypeRule || !IsPlayer(State, Owner) || !State.Map.Contains(Position) || UnitAt(State, Position) != nullptr)
+    const Tile* Ground = State.Map.TileAt(Position);
+    const TerrainRule* Terrain = Ground ? Rules.FindTerrain(Ground->Terrain) : nullptr;
+    if (!TypeRule || !IsPlayer(State, Owner) || !Terrain || !Terrain->bPassable || UnitAt(State, Position) != nullptr)
     {
         return NoUnit;
     }

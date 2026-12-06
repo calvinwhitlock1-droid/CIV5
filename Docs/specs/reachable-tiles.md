@@ -1,6 +1,6 @@
 # Reachable tiles and movement cost search
 
-**Source:** specification written for this project. Not derived from any game's code or behavior.
+**Source:** movement rules from the manual of an installed copy the contributor owns (data the user owns), described in our own words. The search method is this project's own.
 **Code:** `Source/CivSim/Public/CivSim/Movement.h`, `Source/CivSim/Private/Movement.cpp` (`ComputeMovementCosts`, `ReachableTiles`)
 **Tests:** `Source/CivSim/Tests/MovementTests.cpp` (`Movement_Costs_*`, `Movement_ReachableTiles_*`)
 
@@ -11,9 +11,9 @@ Given a unit and the current game state, find the cheapest total movement cost t
 ## Rules
 
 1. The unit's budget is its `MovementRemaining`.
-2. The cost to reach a tile is the sum of entry costs ([terrain-move-cost.md](terrain-move-cost.md)) along a path from the unit's tile, using the cheapest such path.
+2. Moving along a path spends each tile's entry cost ([terrain-move-cost.md](terrain-move-cost.md)). A unit with at least 1 movement left may enter the next tile whatever it costs; it then spends no more than it had. A unit with 0 left cannot go further. The cost to reach a tile is the least spent over all paths.
 3. The unit's own starting tile has cost 0.
-4. A tile is in the cost map when its cheapest cost is `<=` the budget.
+4. A tile is in the cost map when some path reaches it under rule 2. No cost exceeds the budget.
 5. **Blocking:** a tile occupied by a unit of a different owner (an enemy) is never entered, so no path passes through it.
 6. **Passing through:** a tile occupied by a unit of the same owner (a friend) can be passed through.
 7. **Stopping:** a tile is reachable (a valid place to end movement) when it is in the cost map and is not occupied by any unit other than the mover. Friendly-occupied and enemy-occupied tiles are never reachable.
@@ -39,8 +39,11 @@ Single-obstacle cases (origin `(4, 4)`, centred so all neighbours are on the map
 
 | Terrain / unit at | Mover | Result |
 | --- | --- | --- |
-| Mountain at (5,4) | Warrior, budget 2 | (5,4) absent; (6,4) absent (needs cost 3); (5,3) cost 1 |
+| Mountain at (5,4) | Warrior, budget 2 | (5,4) absent; (6,4) absent (three steps around); (5,3) cost 1 |
 | Hills at (5,4) | Warrior, budget 2 | (5,4) cost 2; (6,4) absent |
+| Hills at (6,3) | Warrior, budget 2 | (6,3) cost 2: entered with 1 left |
+| Hills at (4,5) | Warrior, budget 1 | (4,5) cost 1; (4,6) absent |
+| Hills (5,4), Forest (6,4) | unit ignoring terrain cost, budget 2 | (5,4) cost 1; (6,4) cost 2 |
 | Enemy Warrior at (5,4) | Warrior, budget 2 | (5,4) absent; (5,3) cost 1 |
 | Friend Warrior at (5,4) | Scout, budget 3 | (6,4) cost 2 through friend; (5,4) not reachable |
 
@@ -51,6 +54,8 @@ Note: the map is `0 <= Q < W`, `0 <= R < H`, so an origin near `(0, 0)` has off-
 - `Movement_Costs_OpenGrassWithinBudgetCoversRadiusTwo`
 - `Movement_Costs_MountainBlocksTheWayAroundIt`
 - `Movement_Costs_UseTerrainCostsAlongThePath`
+- `Movement_Costs_AnyPointsLeftAllowOneMoreTile`
+- `Movement_Costs_UnitIgnoringTerrainPaysOnePerTile`
 - `Movement_Costs_EnemyUnitBlocksPassage`
 - `Movement_Costs_FriendlyUnitIsPassableButCannotBeEndedOn`
 - `Movement_ReachableTiles_IncludesStartAndExcludesOccupiedTiles`
@@ -59,4 +64,5 @@ Note: the map is `0 <= Q < W`, `0 <= R < H`, so an origin near `(0, 0)` has off-
 
 ## Open questions
 
-- Evidence source: none yet. The values here are placeholders chosen for the slice, not observed or user-owned data. Replace them with evidence before treating the rule as final.
+- Not modelled: zones of control (moving between two tiles next to an enemy combat unit uses all movement), attacking an enemy tile, and one military plus one civilian unit sharing a tile.
+- Not yet checked by play: the exact conditions for passing through a friendly unit with little movement left.

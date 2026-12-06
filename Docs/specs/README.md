@@ -6,10 +6,12 @@ table, and the tests that check it.
 
 ## Source of these rules
 
-Every rule here is a specification written for this project. Nothing is copied
-from any game's code, data files, or observed behavior. Balance numbers are
-placeholder values chosen for the slice and live only in the CSV tables under
-`Source/CivSim/Data/`.
+Movement rules and numbers are described in our own words from data the
+contributor owns: the manual and gameplay configuration files of an installed
+copy (see [the clean-room policy](../README.md)). No original files, text or
+identifiers are copied, and nothing comes from disassembly or decompilation.
+Each spec states its source. Hex geometry and the map layout are this
+project's own. Numbers live only in the CSV tables under `Source/CivSim/Data/`.
 
 ## Specs
 

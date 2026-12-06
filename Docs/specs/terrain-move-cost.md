@@ -1,6 +1,6 @@
 # Terrain movement cost
 
-**Source:** specification written for this project. Not derived from any game's code or behavior.
+**Source:** data the contributor owns: the manual and the gameplay configuration files (latest expansion ruleset) of an installed copy. Described here in our own words.
 **Code:** `Source/CivSim/Public/CivSim/Movement.h` (`TileMoveCost`), `Source/CivSim/Public/CivSim/Tables.h`
 **Data:** `Source/CivSim/Data/terrain_costs.csv`
 **Tests:** `Source/CivSim/Tests/MovementTests.cpp` (`Movement_TileMoveCost_*`), `Source/CivSim/Tests/TableTests.cpp` (`Tables_*`)
@@ -16,6 +16,8 @@ The cost, in movement points (MP), for a unit to enter a tile. Depends only on t
 3. An impassable terrain (`passable = 0`) can never be entered. Its `move_cost` is ignored.
 4. A tile off the map, or whose terrain is not in the table, has no entry cost (cannot be entered).
 5. The cost is charged when a unit enters the tile, not when it leaves.
+6. A unit with any movement left may enter a tile that costs more than it has ([reachable-tiles.md](reachable-tiles.md)).
+7. Some unit types ignore terrain cost: every tile they may enter costs 1 ([unit-movement.md](unit-movement.md)).
 
 ## Data table: `terrain_costs.csv`
 
@@ -23,10 +25,16 @@ The cost, in movement points (MP), for a unit to enter a tile. Depends only on t
 | --- | --- | --- | --- |
 | Grassland | 1 | 1 | |
 | Plains | 1 | 1 | |
+| Desert | 1 | 1 | |
+| Tundra | 1 | 1 | |
+| Snow | 1 | 1 | |
 | Hills | 2 | 1 | |
 | Forest | 2 | 1 | |
+| Jungle | 2 | 1 | |
+| Marsh | 3 | 1 | |
 | Mountain | 0 | 0 | impassable |
-| Ocean | 0 | 0 | impassable |
+| Coast | 0 | 0 | land units cannot enter without embarking (not modelled) |
+| Ocean | 0 | 0 | as Coast |
 
 ## Table format
 
@@ -57,4 +65,6 @@ The cost, in movement points (MP), for a unit to enter a tile. Depends only on t
 
 ## Open questions
 
-- Evidence source: none yet. The values here are placeholders chosen for the slice, not observed or user-owned data. Replace them with evidence before treating the rule as final.
+- Evidence: manual movement and terrain table sections, and the terrain, feature and global settings files; the two agree on the costs above.
+- Not modelled: rivers (crossing uses all remaining movement), roads and railroads, embarking, and ice, fallout and natural wonders.
+- A tile has one terrain here. How a feature combines with the ground under it (forest on a hill) is not modelled.

@@ -47,7 +47,8 @@ struct CIVSIM_API GameState
 };
 
 // Creates a unit with full movement for its type. Returns NoUnit (and changes nothing) when:
-// the type is unknown, the owner is not a player, the tile is outside the map, or the tile is occupied.
+// the type is unknown, the owner is not a player, the tile is outside the map, its terrain is
+// unknown or impassable, or the tile is occupied.
 CIVSIM_API UnitId SpawnUnit(const RuleTables& Rules, GameState& State, PlayerId Owner, const std::string& Type, HexCoord Position);
 
 // The unit standing on Coord, ignoring the unit IgnoreId. nullptr when the tile is empty.

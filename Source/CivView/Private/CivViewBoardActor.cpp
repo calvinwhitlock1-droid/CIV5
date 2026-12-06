@@ -93,7 +93,14 @@ namespace
 			{
 				const CivSim::PlayerId Owner = ((Q / 4 + R / 3) % 2) == 0 ? 1 : 2;
 				const char* Type = ((Q + R) % 2) == 0 ? "Warrior" : "Scout";
-				CivSim::SpawnUnit(Rules, State, Owner, Type, {Q, R});
+				// Land units cannot stand on every terrain, so take the first free tile eastwards.
+			for (int32 Offset = 0; Offset < 4; ++Offset)
+			{
+				if (CivSim::SpawnUnit(Rules, State, Owner, Type, {Q + Offset, R}) != CivSim::NoUnit)
+				{
+					break;
+				}
+			}
 			}
 		}
 		return State;

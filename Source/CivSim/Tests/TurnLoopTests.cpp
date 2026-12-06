@@ -37,6 +37,8 @@ CIVSIM_TEST(Units_SpawnUnit_GivesFullMovementAndRejectsBadInput)
     CHECK(SpawnUnit(Rules, State, 9, "Warrior", {1, 1}) == NoUnit); // unknown owner
     CHECK(SpawnUnit(Rules, State, 1, "Warrior", {9, 9}) == NoUnit); // off map
     CHECK(SpawnUnit(Rules, State, 1, "Warrior", {0, 0}) == NoUnit); // occupied
+    State.Map.SetTerrain({2, 2}, "Mountain");
+    CHECK(SpawnUnit(Rules, State, 1, "Warrior", {2, 2}) == NoUnit); // impassable
     CHECK_EQ(State.Units.size(), size_t{1});
 }
 

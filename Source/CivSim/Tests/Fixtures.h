@@ -22,9 +22,10 @@ inline CivSim::RuleTables MakeTestRules()
     {
         Fail(__FILE__, __LINE__, "fixture terrain table: " + Error);
     }
-    if (!CivSim::ParseUnitTypeTable("name,max_movement\n"
-                                    "Warrior,2\n"
-                                    "Scout,3\n",
+    if (!CivSim::ParseUnitTypeTable("name,max_movement,ignores_terrain_cost\n"
+                                    "Warrior,2,0\n"
+                                    "Scout,3,0\n"
+                                    "Pathfinder,2,1\n",
                                     Rules, Error))
     {
         Fail(__FILE__, __LINE__, "fixture unit table: " + Error);

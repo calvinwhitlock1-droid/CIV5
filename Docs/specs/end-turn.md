@@ -1,6 +1,6 @@
 # End turn
 
-**Source:** specification written for this project. Not derived from any game's code or behavior.
+**Source:** movement refresh per turn follows the manual of an installed copy the contributor owns. The turn order structure is this project's own simplification.
 **Code:** `Source/CivSim/Public/CivSim/TurnLoop.h`, `Source/CivSim/Private/TurnLoop.cpp`
 **Data:** uses `unit_types.csv` ([unit-movement.md](unit-movement.md))
 **Tests:** `Source/CivSim/Tests/TurnLoopTests.cpp` (`EndTurn_*`)
@@ -39,4 +39,4 @@ Starting state: Alice's Warrior MP 0, Bob's Scout MP 0, `Turn` 1, active Alice.
 
 ## Open questions
 
-- Evidence source: none yet. The values here are placeholders chosen for the slice, not observed or user-owned data. Replace them with evidence before treating the rule as final.
+- The order in which players act, and when exactly movement is restored, have not been checked by play.

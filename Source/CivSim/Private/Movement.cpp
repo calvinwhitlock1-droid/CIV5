@@ -1,5 +1,6 @@
 #include "CivSim/Movement.h"
 
+#include <algorithm>
 #include <functional>
 #include <queue>
 #include <utility>
@@ -31,7 +32,11 @@ std::map<HexCoord, int32_t> ComputeMovementCosts(const RuleTables& Rules, const 
         return Best;
     }
 
-    // Dijkstra over (cost, tile). Costs are non-negative integers.
+    const UnitTypeRule* Type = Rules.FindUnitType(Mover->Type);
+    const bool bFlatCost = Type && Type->bIgnoresTerrainCost;
+    const int32_t Budget = Mover->MovementRemaining;
+
+    // Dijkstra over (points spent, tile). Costs are non-negative integers.
     using Entry = std::pair<int32_t, HexCoord>;
     std::priority_queue<Entry, std::vector<Entry>, std::greater<Entry>> Open;
 
@@ -48,6 +53,10 @@ std::map<HexCoord, int32_t> ComputeMovementCosts(const RuleTables& Rules, const 
         {
             continue; // stale queue entry
         }
+        if (CostSoFar >= Budget)
+        {
+            continue; // no points left to move on from here
+        }
 
         for (const HexCoord Next : HexNeighbors(At))
         {
@@ -62,11 +71,8 @@ std::map<HexCoord, int32_t> ComputeMovementCosts(const RuleTables& Rules, const 
                 continue; // enemy units block the tile
             }
 
-            const int32_t NewCost = CostSoFar + *Step;
-            if (NewCost > Mover->MovementRemaining)
-            {
-                continue;
-            }
+            // Any points left are enough to enter; the move then spends no more than what was left.
+            const int32_t NewCost = std::min(CostSoFar + (bFlatCost ? 1 : *Step), Budget);
 
             const auto It = Best.find(Next);
             if (It == Best.end() || NewCost < It->second)

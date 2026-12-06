@@ -19,8 +19,10 @@ namespace CivSim {
 // Does not consider units.
 CIVSIM_API std::optional<int32_t> TileMoveCost(const RuleTables& Rules, const HexMap& Map, HexCoord Coord);
 
-// Cheapest total movement cost from the mover's tile to every tile the mover can pass through
-// within its MovementRemaining. The mover's own tile maps to 0.
+// Fewest movement points spent to get from the mover's tile to every tile the mover can pass
+// through this turn. The mover's own tile maps to 0. A mover with any points left may enter an
+// adjacent tile however much it costs, so a value never exceeds MovementRemaining.
+// Unit types that ignore terrain cost pay 1 for every tile they may enter.
 // Enemy-occupied tiles are never entered. Friendly-occupied tiles can be passed through.
 // Returns an empty map when MoverId is unknown.
 CIVSIM_API std::map<HexCoord, int32_t> ComputeMovementCosts(const RuleTables& Rules, const GameState& State, UnitId MoverId);

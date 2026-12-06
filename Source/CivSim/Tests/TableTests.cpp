@@ -58,11 +58,13 @@ CIVSIM_TEST(Tables_ParseUnitTypes_ReadsMaxMovement)
 {
     RuleTables Rules;
     std::string Error;
-    CHECK(ParseUnitTypeTable("name,max_movement\nScout,3\n", Rules, Error));
+    CHECK(ParseUnitTypeTable("name,max_movement,ignores_terrain_cost\nScout,3,1\n", Rules, Error));
     const UnitTypeRule* Scout = Rules.FindUnitType("Scout");
     CHECK(Scout != nullptr);
     CHECK_EQ(Scout->MaxMovement, 3);
+    CHECK(Scout->bIgnoresTerrainCost);
     CHECK(Rules.FindUnitType("Tank") == nullptr);
+    CHECK(!ParseUnitTypeTable("name,max_movement,ignores_terrain_cost\nTank,3,2\n", Rules, Error));
 }
 
 CIVSIM_TEST(Tables_LoadShippedData_ParsesAndContainsExpectedRows)
@@ -81,6 +83,16 @@ CIVSIM_TEST(Tables_LoadShippedData_ParsesAndContainsExpectedRows)
     const UnitTypeRule* Warrior = Rules.FindUnitType("Warrior");
     CHECK(Warrior != nullptr);
     CHECK_EQ(Warrior->MaxMovement, 2);
+    CHECK(!Warrior->bIgnoresTerrainCost);
+
+    const UnitTypeRule* Scout = Rules.FindUnitType("Scout");
+    CHECK(Scout != nullptr);
+    CHECK_EQ(Scout->MaxMovement, 2);
+    CHECK(Scout->bIgnoresTerrainCost);
+
+    const TerrainRule* Marsh = Rules.FindTerrain("Marsh");
+    CHECK(Marsh != nullptr);
+    CHECK_EQ(Marsh->MoveCost, 3);
 }
 
 CIVSIM_TEST(Tables_LoadMissingDirectory_Fails)

@@ -159,7 +159,7 @@ bool ParseTerrainTable(const std::string& CsvText, RuleTables& InOutTables, std:
 bool ParseUnitTypeTable(const std::string& CsvText, RuleTables& InOutTables, std::string& OutError)
 {
     std::vector<Row> Rows;
-    if (!ReadRows(CsvText, {"name", "max_movement"}, Rows, OutError))
+    if (!ReadRows(CsvText, {"name", "max_movement", "ignores_terrain_cost"}, Rows, OutError))
     {
         return false;
     }
@@ -167,11 +167,13 @@ bool ParseUnitTypeTable(const std::string& CsvText, RuleTables& InOutTables, std
     for (const Row& R : Rows)
     {
         UnitTypeRule Rule;
-        if (!ParseNonNegativeInt(R.Fields[1], Rule.MaxMovement))
+        int32_t Ignores = 0;
+        if (!ParseNonNegativeInt(R.Fields[1], Rule.MaxMovement) || !ParseNonNegativeInt(R.Fields[2], Ignores) || Ignores > 1)
         {
-            OutError = "line " + std::to_string(R.Line) + ": max_movement must be >= 0";
+            OutError = "line " + std::to_string(R.Line) + ": max_movement must be >= 0 and ignores_terrain_cost must be 0 or 1";
             return false;
         }
+        Rule.bIgnoresTerrainCost = Ignores == 1;
 
         if (!InOutTables.UnitTypes.emplace(R.Fields[0], Rule).second)
         {
